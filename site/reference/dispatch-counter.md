@@ -10,8 +10,10 @@ invented dollar savings:
 /model-routing:stats
 # in-chat report: per-agent dispatch breakdown + real token volume per model
 # also flags "tier leaks" - bare dispatches of an agent type carrying no
-# pin this plugin knows, which inherit a strong session model unless the
-# agent pins one itself; the count is descriptive, not a verdict. Counted only
+# pin this plugin knows (its own agents, a few curated foreign ones, and the
+# user's agents in <config>/agents, read from their frontmatter), which
+# inherit a strong session model unless the agent pins one itself; the count
+# is descriptive, not a verdict. Counted only
 # where the session model is recorded AND rankable - the rest is left out
 # and declared, because "did this inherit something strong" has no answer
 # for a session nothing can rank

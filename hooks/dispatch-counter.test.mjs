@@ -1266,7 +1266,7 @@ test("report separates inherited effort from pinned, and flags inferred levels",
     assert.match(out, /1 of these levels are the documented model default rather than an observed setting/);
     // The source order and the invisible-change limit are stated, not implied.
     assert.match(out, /CLAUDE_CODE_EFFORT_LEVEL, then the level saved for the model in modelSettings or a settings effortLevel, then the model default \(medium on Fable 5\.2, Opus 5\.5/);
-    assert.match(out, /an agent from anywhere else may pin its own effort/i);
+    assert.match(out, /an agent from another plugin or a project's \.claude\/agents may pin its own effort/i);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
