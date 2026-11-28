@@ -29,6 +29,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir, loadConfig } from "./lib/config.mjs";
+import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
 import { exploreModel, tierOf } from "./lib/tiers.mjs";
@@ -118,7 +119,9 @@ const FOREIGN_AGENT_PINS = {
   "caveman:cavecrew-investigator": "haiku",
   "caveman:cavecrew-reviewer": "haiku",
 };
-const pinnedModel = (agent) => AGENT_PINS[agent]?.model ?? FOREIGN_AGENT_PINS[agent] ?? null;
+let userPins;
+const userPin = (agent) => (userPins ??= userAgentPins(join(configDir(), "agents")))[agent];
+const pinnedModel = (agent) => AGENT_PINS[agent]?.model ?? userPin(agent)?.model ?? FOREIGN_AGENT_PINS[agent] ?? null;
 // AGENT_PINS only - no foreign fallback. This is the pin source for anything
 // that MEASURES rather than infers: `tokens` reads the model a subagent
 // actually ran on, so its verdicts about that agent's own type - did it dip
@@ -131,12 +134,12 @@ const pinnedModel = (agent) => AGENT_PINS[agent]?.model ?? FOREIGN_AGENT_PINS[ag
 // inferred" is supposed to mean. `report` has no such option; it never
 // measures anything, so it may as well trust the best guess it has.
 const ownPinnedModel = (agent) => AGENT_PINS[agent]?.model ?? null;
-const pinnedEffort = (agent) => AGENT_PINS[agent]?.effort ?? null;
+const pinnedEffort = (agent) => AGENT_PINS[agent]?.effort ?? userPin(agent)?.effort ?? null;
 // Built-in Explore and Plan carry a model in their own definitions, so a plain
 // CLAUDE_CODE_SUBAGENT_MODEL does not move either, per the subagent docs.
 const BUILTIN_AGENTS = new Set(["Explore", "Plan"]);
 const builtinModel = (e) => e.agent === "Explore" ? exploreModel(e.session) : e.session ?? null;
-const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent);
+const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent) && !userPin(e.agent)?.inherit;
 
 function dataFile() {
   const dir = join(configDir(), "model-routing");
@@ -307,13 +310,15 @@ const sessionModelOf = (file) => firstModelIn(file, 262144) ?? lastModelIn(file,
 // model. CLAUDE_CODE_SUBAGENT_MODEL_FORCE (2.1.257+, recorded as e.envForce)
 // inverts that: it makes the harness ignore every param and every pin, so the
 // dispatch runs the env model, or the session model when no env model is set.
-// Residual: a FOREIGN agent whose frontmatter says `model: inherit` is
+// Residual: another plugin's agent whose frontmatter says `model: inherit` is
 // invisible to the pin tables here, so with env set it is credited to env while
-// the docs rank the pin first. Accepted - the tables cannot see foreign
-// frontmatter at all, and this is the rarer of the two ways to be wrong.
+// the docs rank the pin first. Accepted - this cannot read other plugins'
+// frontmatter, and this is the rarer of the two ways to be wrong. A user
+// agent's `inherit` is read from <config>/agents and resolves to the session.
 const effectiveModel = (e) => e.envForce
   ? (e.env ?? (e.agent === "Explore" ? exploreModel(e.session) : e.session) ?? null)
-  : (e.model ?? pinnedModel(e.agent) ?? (BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null);
+  : (e.model ?? pinnedModel(e.agent)
+    ?? (userPin(e.agent)?.inherit ? (e.session ?? null) : ((BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null)));
 
 // A pinned agent has a FLOOR as well as a ceiling. The pin states how much
 // reasoning the role needs - reviewer on opus because a missed bug costs more
@@ -463,12 +468,12 @@ if (process.argv[2] === "stats" || process.argv[2] === "report") {
   // (> sonnet). Such a dispatch inherits the session model - unless the agent
   // pins its own in frontmatter, which the dispatch log cannot see UNLESS the
   // agent is in FOREIGN_AGENT_PINS, a small hand-curated list of exactly the
-  // foreign agents that were seen causing this false positive. Everything else
-  // from another plugin is still invisible, so this section counts dispatches
-  // that COULD have inherited and says so; the measured answer is in `tokens`,
+  // foreign agents that were seen causing this false positive, or a user agent
+  // in <config>/agents. Everything else from another plugin is still
+  // invisible, so this section counts dispatches that COULD have inherited and says so; the measured answer is in `tokens`,
   // which reads the model each subagent actually ran on. Bundled agents are
   // frontmatter-pinned and never leak.
-  const BUNDLED = new Set([...Object.keys(AGENT_PINS), ...Object.keys(FOREIGN_AGENT_PINS)]);
+  const BUNDLED = new Set([...Object.keys(AGENT_PINS), ...Object.keys(FOREIGN_AGENT_PINS), ...entries.map((e) => e.agent).filter((a) => userPin(a)?.model)]);
   const unpinned = entries.filter((e) => !BUNDLED.has(e.agent));
   // The question "did this inherit a STRONG session model" is only answerable
   // where the session model is both recorded and rankable. An entry without one
@@ -533,9 +538,9 @@ if (process.argv[2] === "stats" || process.argv[2] === "report") {
     else effortLines.push(
       "",
       unrecorded
-        ? `Effort: ${inherited.length} of ${withEffort.length} dispatches ran on an agent type carrying no EFFORT pin this plugin knows about, and so inherited the session level${byLevel ? ` (${byLevel})` : ""} unless the dispatch passed an \`effort\` param, which this log does not record${anyRecorded ? ` for ${unrecorded === inherited.length ? "all " : ""}${unrecorded} of them (logged before it did)` : ""}. Only the bundled agents pin effort here - a foreign agent with a known model pin still counts as inheriting effort.`
-        : `Effort: ${inherited.length} of ${withEffort.length} dispatches ran on an agent type carrying no EFFORT pin this plugin knows about and passed no \`effort\` param the Agent tool applies, and so inherited the session level${byLevel ? ` (${byLevel})` : ""}. Only the bundled agents pin effort here - a foreign agent with a known model pin still counts as inheriting effort.`,
-      `  The bundled agents pin theirs in frontmatter, so routing a mechanical errand through a role agent can buy a cheaper model tier and, where that model supports effort and the pinned level is lower than the one it would otherwise inherit, a lower effort too. An agent from anywhere else may pin its own effort, which is invisible here and counted as inherited.`,
+        ? `Effort: ${inherited.length} of ${withEffort.length} dispatches ran on an agent type carrying no EFFORT pin this plugin knows about, and so inherited the session level${byLevel ? ` (${byLevel})` : ""} unless the dispatch passed an \`effort\` param, which this log does not record${anyRecorded ? ` for ${unrecorded === inherited.length ? "all " : ""}${unrecorded} of them (logged before it did)` : ""}. Only the bundled agents and user agents in <config>/agents pin effort here - a foreign agent with a known model pin still counts as inheriting effort.`
+        : `Effort: ${inherited.length} of ${withEffort.length} dispatches ran on an agent type carrying no EFFORT pin this plugin knows about and passed no \`effort\` param the Agent tool applies, and so inherited the session level${byLevel ? ` (${byLevel})` : ""}. Only the bundled agents and user agents in <config>/agents pin effort here - a foreign agent with a known model pin still counts as inheriting effort.`,
+      `  The bundled agents pin theirs in frontmatter, so routing a mechanical errand through a role agent can buy a cheaper model tier and, where that model supports effort and the pinned level is lower than the one it would otherwise inherit, a lower effort too. An agent from another plugin or a project's .claude/agents may pin its own effort, which is invisible here and counted as inherited.`,
       ...(inferred ? [`  ${inferred} of these levels are the documented model default rather than an observed setting.`] : []),
       `  Source order is CLAUDE_CODE_EFFORT_LEVEL, then the level saved for the model in modelSettings or a settings effortLevel, then the model default (medium on Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5, xhigh on Opus 4.7, high elsewhere). Four states can override that and none are visible here: a /effort or --effort choice inside a running session, ultracode, an organization effort cap, and a per-model maxEffortLevel cap.`,
     );

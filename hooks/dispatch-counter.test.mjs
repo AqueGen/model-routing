@@ -100,6 +100,37 @@ test("bare pinned agents classify by their frontmatter pin", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
+test("a user agent in <config>/agents with a model and effort pin is not a leak and not inheriting effort", () => {
+  const cfg = freshConfigDir();
+  const now = Date.now();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "my-reviewer.md"), "---\nname: my-reviewer\nmodel: sonnet\neffort: high\n---\nbody\n");
+  writeLog(cfg, [
+    { ts: now, agent: "my-reviewer", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
+    { ts: now, agent: "general-purpose", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
+  ]);
+  try {
+    const out = run(["report"], cfg);
+    assert.match(out, /Ran cheaper[\s\S]*my-reviewer \(pin=sonnet\)/);
+    assert.match(out, /Tier leaks: 1 of 1 dispatches on agent types with no MODEL pin this plugin knows/);
+    assert.match(out, /Effort: 1 of 2 dispatches ran on an agent type carrying no EFFORT pin/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("a user agent with model: inherit runs the session model even with the env model set", () => {
+  const cfg = freshConfigDir();
+  const now = Date.now();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "my-helper.md"), "---\nname: my-helper\nmodel: inherit\n---\nbody\n");
+  writeLog(cfg, [{ ts: now, agent: "my-helper", model: null, session: "claude-opus-5", env: "sonnet" }]);
+  try {
+    const out = run(["report"], cfg);
+    assert.match(out, /Ran at the session tier[\s\S]*\n\s+1  my-helper\n/);
+    assert.doesNotMatch(out, /env=sonnet/);
+    assert.match(out, /Tier leaks: 1 of 1 dispatches/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
 test("a curated foreign agent pin classifies like a bundled one, not a leak", () => {
   const cfg = freshConfigDir();
   const now = Date.now();
@@ -1249,7 +1280,7 @@ test("report separates inherited effort from pinned, and flags inferred levels",
     assert.match(out, /1 of these levels are the documented model default rather than an observed setting/);
     // The source order and the invisible-change limit are stated, not implied.
     assert.match(out, /CLAUDE_CODE_EFFORT_LEVEL, then the level saved for the model in modelSettings or a settings effortLevel, then the model default \(medium on Fable 5\.2, Opus 5\.5/);
-    assert.match(out, /an agent from anywhere else may pin its own effort/i);
+    assert.match(out, /an agent from another plugin or a project's \.claude\/agents may pin its own effort/i);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -2286,9 +2317,15 @@ test("--session scopes the main-session denominator per line model", () => {
 
 const NOTICE = "model-routing: model-routing:reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
 
-function noticeRun({ session = "claude-sonnet-5-5", config, rawConfig, env, agent = "model-routing:reviewer", model } = {}) {
+function noticeRun({ session = "claude-sonnet-5-5", config, rawConfig, env, agent = "model-routing:reviewer", model, agents } = {}) {
   const cfg = freshConfigDir();
   try {
+    if (agents) {
+      for (const [file, text] of Object.entries(agents)) {
+        mkdirSync(join(cfg, "agents", file, ".."), { recursive: true });
+        writeFileSync(join(cfg, "agents", file), text);
+      }
+    }
     let transcript;
     if (session) {
       transcript = join(cfg, "session.jsonl");
@@ -2343,6 +2380,16 @@ test("hook judges the model an unpinned dispatch really ran on: the model param,
     const text = "model-routing: general-purpose ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
     assert.equal(JSON.parse(out).systemMessage, text, JSON.stringify(c));
     assert.equal(lines, 1, JSON.stringify(c));
+  }
+});
+
+test("hook reads a user agent's frontmatter pin: opus above the session gets the notice, a pin or inherit beats the env model", () => {
+  const above = noticeRun({ agent: "my-reviewer", agents: { "my-reviewer.md": "---\nname: my-reviewer\nmodel: opus\n---\nx" } });
+  assert.equal(JSON.parse(above.out).systemMessage, "model-routing: my-reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.");
+  const env = { CLAUDE_CODE_SUBAGENT_MODEL: "opus" };
+  for (const text of ["---\nname: my-helper\nmodel: sonnet\n---\nx", "---\nname: my-helper\nmodel: inherit\n---\nx"]) {
+    const { out } = noticeRun({ agent: "my-helper", env, agents: { "sub/my-helper.md": text } });
+    assert.equal(out, "", text);
   }
 });
 

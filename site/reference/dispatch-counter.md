@@ -10,8 +10,10 @@ invented dollar savings:
 /model-routing:stats
 # in-chat report: per-agent dispatch breakdown + real token volume per model
 # also flags "tier leaks" - bare dispatches of an agent type carrying no
-# pin this plugin knows, which inherit a strong session model unless the
-# agent pins one itself; the count is descriptive, not a verdict. Counted only
+# pin this plugin knows (its own agents, a few curated foreign ones, and the
+# user's agents in <config>/agents, read from their frontmatter), which
+# inherit a strong session model unless the agent pins one itself; the count
+# is descriptive, not a verdict. Counted only
 # where the session model is recorded AND rankable - the rest is left out
 # and declared, because "did this inherit something strong" has no answer
 # for a session nothing can rank
@@ -72,7 +74,7 @@ Dispatches that passed an `effort` param are listed on their own line, for examp
 
 Effort is reconstructed rather than observed, because transcripts do not record it. The sources are read in the order Claude Code applies them: `CLAUDE_CODE_EFFORT_LEVEL` first (the only place `max` is accepted), then the level saved for the model in `modelSettings` or, failing that, an `effortLevel` from the settings cascade (local, then project, then user - these accept `low`/`medium`/`high`/`xhigh` only), then the documented model default described in [the effort ladder](/how-it-works/model-tiers). Levels that came from that last rung are counted separately in the report, so an inferred default never reads as a setting somebody chose, and a level the session model does not support is recorded as the one Claude Code falls back to instead. Two cases contribute nothing to the line rather than a guess: a session on a model the docs give no effort support, and a session whose model could not be read at all, since the same configured level means different things on different models.
 
-The line states its limits rather than hiding them, and there are more than the sources suggest. Four documented states override the reconstruction and none of them are visible to a hook: a `/effort` or `--effort` choice made inside a running session, ultracode (which sends `xhigh`), an organization effort cap, and a per-model `maxEffortLevel` cap. Only the pins of the bundled agents are known here too - an agent from another plugin may pin its own effort and will still be counted as inheriting. Read the figure as what the visible sources resolve to, not as a measurement.
+The line states its limits rather than hiding them, and there are more than the sources suggest. Four documented states override the reconstruction and none of them are visible to a hook: a `/effort` or `--effort` choice made inside a running session, ultracode (which sends `xhigh`), an organization effort cap, and a per-model `maxEffortLevel` cap. Only the pins of the bundled agents and of your own agents in `<config>/agents` are known here too - an agent from another plugin or a project's `.claude/agents` may pin its own effort and will still be counted as inheriting. Read the figure as what the visible sources resolve to, not as a measurement.
 
 ### The by-agent section
 
