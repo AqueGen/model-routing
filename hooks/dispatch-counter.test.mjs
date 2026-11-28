@@ -100,6 +100,23 @@ test("bare pinned agents classify by their frontmatter pin", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
+test("a user agent in <config>/agents with a model and effort pin is not a leak and not inheriting effort", () => {
+  const cfg = freshConfigDir();
+  const now = Date.now();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "my-reviewer.md"), "---\nname: my-reviewer\nmodel: sonnet\neffort: high\n---\nbody\n");
+  writeLog(cfg, [
+    { ts: now, agent: "my-reviewer", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
+    { ts: now, agent: "general-purpose", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
+  ]);
+  try {
+    const out = run(["report"], cfg);
+    assert.match(out, /Ran cheaper[\s\S]*my-reviewer \(pin=sonnet\)/);
+    assert.match(out, /Tier leaks: 1 of 1 dispatches on agent types with no MODEL pin this plugin knows/);
+    assert.match(out, /Effort: 1 of 2 dispatches ran on an agent type carrying no EFFORT pin/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
 test("a curated foreign agent pin classifies like a bundled one, not a leak", () => {
   const cfg = freshConfigDir();
   const now = Date.now();
