@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/AqueGen/model-routing/compare/v0.20.0...v0.20.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* report reads model and effort pins of user agents ([#77](https://github.com/AqueGen/model-routing/issues/77)) ([cc3d46c](https://github.com/AqueGen/model-routing/commit/cc3d46c7156782abaa47512541b5b58788c4d16c))
+
 ## [0.20.0](https://github.com/AqueGen/model-routing/compare/v0.19.0...v0.20.0) (2026-11-25)
 
 
