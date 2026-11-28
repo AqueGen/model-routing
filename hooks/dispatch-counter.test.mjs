@@ -117,6 +117,20 @@ test("a user agent in <config>/agents with a model and effort pin is not a leak 
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
+test("a user agent with model: inherit runs the session model even with the env model set", () => {
+  const cfg = freshConfigDir();
+  const now = Date.now();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "my-helper.md"), "---\nname: my-helper\nmodel: inherit\n---\nbody\n");
+  writeLog(cfg, [{ ts: now, agent: "my-helper", model: null, session: "claude-opus-5", env: "sonnet" }]);
+  try {
+    const out = run(["report"], cfg);
+    assert.match(out, /Ran at the session tier[\s\S]*\n\s+1  my-helper\n/);
+    assert.doesNotMatch(out, /env=sonnet/);
+    assert.match(out, /Tier leaks: 1 of 1 dispatches/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
 test("a curated foreign agent pin classifies like a bundled one, not a leak", () => {
   const cfg = freshConfigDir();
   const now = Date.now();

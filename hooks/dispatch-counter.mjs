@@ -139,7 +139,7 @@ const pinnedEffort = (agent) => AGENT_PINS[agent]?.effort ?? userPin(agent)?.eff
 // CLAUDE_CODE_SUBAGENT_MODEL does not move either, per the subagent docs.
 const BUILTIN_AGENTS = new Set(["Explore", "Plan"]);
 const builtinModel = (e) => e.agent === "Explore" ? exploreModel(e.session) : e.session ?? null;
-const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent);
+const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent) && !userPin(e.agent)?.inherit;
 
 function dataFile() {
   const dir = join(configDir(), "model-routing");
@@ -317,7 +317,8 @@ const sessionModelOf = (file) => firstModelIn(file, 262144) ?? lastModelIn(file,
 // agent's `inherit` is read from <config>/agents and resolves to the session.
 const effectiveModel = (e) => e.envForce
   ? (e.env ?? (e.agent === "Explore" ? exploreModel(e.session) : e.session) ?? null)
-  : (e.model ?? pinnedModel(e.agent) ?? (userPin(e.agent)?.inherit ? e.session : null) ?? (BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null);
+  : (e.model ?? pinnedModel(e.agent)
+    ?? (userPin(e.agent)?.inherit ? (e.session ?? null) : ((BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null)));
 
 // A pinned agent has a FLOOR as well as a ceiling. The pin states how much
 // reasoning the role needs - reviewer on opus because a missed bug costs more
