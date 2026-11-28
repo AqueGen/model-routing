@@ -310,14 +310,14 @@ const sessionModelOf = (file) => firstModelIn(file, 262144) ?? lastModelIn(file,
 // model. CLAUDE_CODE_SUBAGENT_MODEL_FORCE (2.1.257+, recorded as e.envForce)
 // inverts that: it makes the harness ignore every param and every pin, so the
 // dispatch runs the env model, or the session model when no env model is set.
-// Residual: a FOREIGN agent whose frontmatter says `model: inherit` is
+// Residual: another plugin's agent whose frontmatter says `model: inherit` is
 // invisible to the pin tables here, so with env set it is credited to env while
-// the docs rank the pin first. Accepted - the tables cannot see foreign
-// frontmatter at all (user agents in <config>/agents are read, and their
-// `inherit` is ignored), and this is the rarer of the two ways to be wrong.
+// the docs rank the pin first. Accepted - this cannot read other plugins'
+// frontmatter, and this is the rarer of the two ways to be wrong. A user
+// agent's `inherit` is read from <config>/agents and resolves to the session.
 const effectiveModel = (e) => e.envForce
   ? (e.env ?? (e.agent === "Explore" ? exploreModel(e.session) : e.session) ?? null)
-  : (e.model ?? pinnedModel(e.agent) ?? (BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null);
+  : (e.model ?? pinnedModel(e.agent) ?? (userPin(e.agent)?.inherit ? e.session : null) ?? (BUILTIN_AGENTS.has(e.agent) ? builtinModel(e) : e.env) ?? null);
 
 // A pinned agent has a FLOOR as well as a ceiling. The pin states how much
 // reasoning the role needs - reviewer on opus because a missed bug costs more

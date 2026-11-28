@@ -37,8 +37,10 @@ So when a dispatch-side warning names an agent - a tier leak, or a dispatch
 below its pin - carry its volume from the "By agent" block into the
 sentence. When that volume is not there, say the count could not be
 reconciled with measured volume and name the likely reason: most often an
-agent from another plugin pinning a model cheaper than the session, which
-the dispatch log cannot see unless that agent is in FOREIGN_AGENT_PINS; or
+agent from another plugin or a project's .claude/agents pinning a model
+cheaper than the session, which the dispatch log cannot see unless that
+agent is in FOREIGN_AGENT_PINS (the user's own agents in <config>/agents
+are read from their frontmatter); or
 the role fell outside the eight types the block prints, or had no readable
 sidecar. Absent volume is not proof the count was wrong. When the two disagree, say that instead, and name the
 cause: the dispatch log stamps the model of the PREVIOUS assistant turn for

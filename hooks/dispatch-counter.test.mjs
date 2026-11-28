@@ -2303,9 +2303,15 @@ test("--session scopes the main-session denominator per line model", () => {
 
 const NOTICE = "model-routing: model-routing:reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
 
-function noticeRun({ session = "claude-sonnet-5-5", config, rawConfig, env, agent = "model-routing:reviewer", model } = {}) {
+function noticeRun({ session = "claude-sonnet-5-5", config, rawConfig, env, agent = "model-routing:reviewer", model, agents } = {}) {
   const cfg = freshConfigDir();
   try {
+    if (agents) {
+      for (const [file, text] of Object.entries(agents)) {
+        mkdirSync(join(cfg, "agents", file, ".."), { recursive: true });
+        writeFileSync(join(cfg, "agents", file), text);
+      }
+    }
     let transcript;
     if (session) {
       transcript = join(cfg, "session.jsonl");
@@ -2360,6 +2366,16 @@ test("hook judges the model an unpinned dispatch really ran on: the model param,
     const text = "model-routing: general-purpose ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
     assert.equal(JSON.parse(out).systemMessage, text, JSON.stringify(c));
     assert.equal(lines, 1, JSON.stringify(c));
+  }
+});
+
+test("hook reads a user agent's frontmatter pin: opus above the session gets the notice, a pin or inherit beats the env model", () => {
+  const above = noticeRun({ agent: "my-reviewer", agents: { "my-reviewer.md": "---\nname: my-reviewer\nmodel: opus\n---\nx" } });
+  assert.equal(JSON.parse(above.out).systemMessage, "model-routing: my-reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.");
+  const env = { CLAUDE_CODE_SUBAGENT_MODEL: "opus" };
+  for (const text of ["---\nname: my-helper\nmodel: sonnet\n---\nx", "---\nname: my-helper\nmodel: inherit\n---\nx"]) {
+    const { out } = noticeRun({ agent: "my-helper", env, agents: { "sub/my-helper.md": text } });
+    assert.equal(out, "", text);
   }
 });
 
