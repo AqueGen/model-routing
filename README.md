@@ -15,7 +15,7 @@ Full documentation: **https://aquegen.github.io/model-routing/**
 A subagent is not free: it starts with an empty context, so everything it reads is a cache write, and that bill lands whether or not this plugin is installed. The plugin changes the price per token, not that penalty.
 
 - You already dispatch subagents (Superpowers, workflows): it saves, roughly a sixth on the one measured workload - $1.68 with the tier routed down against $2.01 for the same work repriced at your session's tier.
-- You rarely delegate: since 0.17 it adds no dispatches, so what remains is an always-on surcharge of about 588 tokens of always-on context per session (a `claude plugin details` projection; the 1.9k cache-write tokens measured up to 0.20 included the SessionStart text 0.21 removed). Up to 0.16 it pushed dispatches that would not otherwise have happened, which cost roughly a fifth on that workload.
+- You rarely delegate: since 0.17 it adds no dispatches, so what remains is an always-on surcharge of about 588 tokens of context per session (a `claude plugin details` projection; the 1.9k cache-write tokens measured up to 0.20 included the SessionStart text 0.21 removed). Up to 0.16 it pushed dispatches that would not otherwise have happened, which cost roughly a fifth on that workload.
 - Multi-file implementation on sonnet instead of opus cost 53% less with every hidden test passing.
 
 One workload, three runs an arm: the direction is solid, the exact percentage is not. [Full benchmarks](https://aquegen.github.io/model-routing/benchmarks/).
