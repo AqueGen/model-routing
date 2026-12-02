@@ -10,8 +10,15 @@ async function spawn($: any, on: any, input: any, files: Record<string, string>,
   on('fs.exists', async (_$: any, e: any) => ({ value: e.path.split(String.fromCharCode(92)).join('/') in files || e.path.split(String.fromCharCode(92)).join('/').endsWith('/agents') }) as any)
   on('fs.read', async (_$: any, e: any) => ({ value: files[e.path.split(String.fromCharCode(92)).join('/')] }) as any)
   on('fs.write', async (_$: any, e: any) => { files[e.path.split(String.fromCharCode(92)).join('/')] = e.text; return { value: undefined } as any })
-  return $.agent.spawn({ tool_use_id: 'tu1', prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', ...input })
+  on('agent.offer', async () => ({ isOffered: true }) as any)
+  const { offers, ...rest } = input
+  const type = rest.subagentType ?? 'general-purpose'
+  const own = type.includes(':') ? 'plugin' : ['general-purpose', 'Explore', 'claude', 'Plan'].includes(type) ? 'built-in' : 'userSettings'
+  for (const source of offers ?? [own]) await $.agent.offer({ agent: type, description: '', source, provider: { plugin: 'engine', tier: 'core' } })
+  return $.agent.spawn({ tool_use_id: 'tu1', prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', ...rest })
 }
+
+const agentFile = (name: string, model: string) => ['---', `name: ${name}`, `model: ${model}`, '---', 'body'].join(String.fromCharCode(10))
 
 test('a bare spawn under opus runs on sonnet and is logged', async ($, on) => {
   const files: Record<string, string> = {}
@@ -70,3 +77,31 @@ for (const [name, env] of [['HOME', { HOME: 'C:/home' }], ['USERPROFILE', { USER
     expect(r.model).toBe('sonnet')
   })
 }
+
+test('workflow spawns and spawns without a tool call leave no spawn record', async ($, on) => {
+  const files: Record<string, string> = {}
+  await spawn($, on, { tool_use_id: '' }, files)
+  for (const id of ['wf1', 'wf2', 'wf3']) await $.agent.spawn({ tool_use_id: id, prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', workflow: { runId: `wf_${id}`, agentIndex: 1 } } as any)
+  expect(Object.keys(files).filter((k) => k.includes('/spawns/'))).toEqual([])
+})
+
+test('a pinned project agent shadowing an unpinned user agent is not touched', async ($, on) => {
+  const files = { 'C:/cfg/agents/shadow.md': agentFile('shadow', 'inherit') }
+  const list = (p: string) => (p.endsWith('/agents') ? [{ name: 'shadow.md', kind: 'file', size: 1 }] : [])
+  const r = await spawn($, on, { subagentType: 'shadow', offers: ['projectSettings'] }, files, {}, list)
+  expect(r.model).toBe('claude-opus-5-5')
+})
+
+test('an agent the engine never offered is not touched', async ($, on) => {
+  const files = { 'C:/cfg/agents/quiet.md': agentFile('quiet', 'inherit') }
+  const list = (p: string) => (p.endsWith('/agents') ? [{ name: 'quiet.md', kind: 'file', size: 1 }] : [])
+  const r = await spawn($, on, { subagentType: 'quiet', offers: [] }, files, {}, list)
+  expect(r.model).toBe('claude-opus-5-5')
+})
+
+test('a user agent named like a built-in with a pin is not touched', async ($, on) => {
+  const files = { 'C:/cfg/agents/gp.md': agentFile('Plan', 'opus') }
+  const list = (p: string) => (p.endsWith('/agents') ? [{ name: 'gp.md', kind: 'file', size: 1 }] : [])
+  const r = await spawn($, on, { subagentType: 'Plan', offers: ['userSettings'] }, files, {}, list)
+  expect(r.model).toBe('claude-opus-5-5')
+})

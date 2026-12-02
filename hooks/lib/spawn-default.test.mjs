@@ -2,9 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultModelFor as d, isUnpinned } from './spawn-default.mjs'
 
-const engine = { plugin: 'engine' }
 const opus = 'claude-opus-5-5'
-const base = { provider: engine, parentModel: opus, userPins: {}, env: {} }
+const base = { source: 'built-in', parentModel: opus, userPins: {}, env: {} }
 const run = (o) => d({ ...base, ...o })
 
 test('bare general-purpose drops to sonnet only from above sonnet', () => {
@@ -27,27 +26,40 @@ test('a named model is never touched', () => {
 })
 
 test('user agents', () => {
-  assert.equal(run({ subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': { model: 'sonnet' } } }), null)
-  assert.equal(run({ subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': { inherit: true } } }), 'sonnet')
-  assert.equal(run({ subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': {} } }), 'sonnet')
+  for (const source of ['user', 'userSettings']) {
+    assert.equal(run({ source, subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': { model: 'sonnet' } } }), null)
+    assert.equal(run({ source, subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': { inherit: true } } }), 'sonnet')
+    assert.equal(run({ source, subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': {} } }), 'sonnet')
+  }
 })
 
 test('built-ins with their own model and unknown agents are left alone', () => {
   assert.equal(run({ subagentType: 'claude-code-guide' }), null)
   assert.equal(run({ subagentType: 'web-fetch' }), null)
   assert.equal(run({ subagentType: 'statusline-setup' }), null)
-  assert.equal(run({ subagentType: 'pre-push-reviewer' }), null)
+  assert.equal(run({ subagentType: 'pre-push-reviewer', source: undefined }), null)
   assert.equal(run({ subagentType: 'Plan' }), 'sonnet')
 })
 
 test('plugin agents are pinned', () => {
-  assert.equal(run({ subagentType: 'model-routing:scout' }), null)
-  assert.equal(run({ subagentType: 'other-plugin:helper' }), null)
-  assert.equal(isUnpinned({ subagentType: 'other-plugin:helper', userPins: {} }), false)
+  assert.equal(run({ subagentType: 'model-routing:scout', source: 'plugin' }), null)
+  assert.equal(isUnpinned({ subagentType: 'other-plugin:helper', source: 'plugin', userPins: {} }), false)
+})
+
+test('the resolved source decides, not the name', () => {
+  const unpinnedUser = { ui: {}, 'general-purpose': {} }
+  assert.equal(run({ subagentType: 'ui', source: 'projectSettings', userPins: unpinnedUser }), null)
+  assert.equal(run({ subagentType: 'ui', source: 'project', userPins: unpinnedUser }), null)
+  assert.equal(run({ subagentType: 'general-purpose', source: 'user', userPins: { 'general-purpose': { model: 'opus' } } }), null)
+  assert.equal(run({ subagentType: 'general-purpose', source: 'user', userPins: unpinnedUser }), 'sonnet')
+  assert.equal(run({ subagentType: 'general-purpose', source: 'projectSettings' }), null)
+  assert.equal(run({ subagentType: 'general-purpose', source: undefined }), null)
+  assert.equal(run({ subagentType: 'ui', source: 'built-in', userPins: unpinnedUser }), null)
 })
 
 test('unknown parent and forced env leave it alone', () => {
   assert.equal(run({ subagentType: 'general-purpose', parentModel: 'my-custom-model' }), null)
-  assert.equal(run({ subagentType: 'general-purpose', env: { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' } }), null)
-  assert.equal(run({ subagentType: 'general-purpose', env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' } }), null)
+  for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }, { CLAUDE_CODE_SUBAGENT_MODEL: 'inherit' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '0' }]) {
+    assert.equal(run({ subagentType: 'general-purpose', env }), null)
+  }
 })

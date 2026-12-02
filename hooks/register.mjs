@@ -1,11 +1,12 @@
 import { tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
-import { BARE, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
+import { USER_SOURCES, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
 let sessionModel = null
+const sources = new Map()
 
 async function claudeDir($) {
   const own = (await $.env.get('CLAUDE_CONFIG_DIR'))?.trim()
@@ -40,17 +41,25 @@ async function logSpawn($, entry) {
 }
 
 export function register(on, options = {}) {
+  on('agent.offer', async ($, e, next) => {
+    if (!sources.has(e.agent)) sources.set(e.agent, new Set())
+    sources.get(e.agent).add(e.source)
+    return next(e)
+  })
+
   on('agent.spawn', async ($, e, next) => {
     if (e.resume) return next(e)
     let input = e
     try {
+      const seen = sources.get(e.subagentType)
+      const source = seen?.size === 1 ? [...seen][0] : undefined
       let pins = {}
-      if (!BARE.includes(e.subagentType) && !e.subagentType.includes(':')) {
+      if (USER_SOURCES.includes(source)) {
         const dir = `${await claudeDir($)}/agents`
         if (await $.fs.exists(dir)) pins = await userPins($, dir)
       }
       if (options.requireOpusReason === true) {
-        const unpinned = isUnpinned({ subagentType: e.subagentType, provider: e.provider, userPins: pins })
+        const unpinned = isUnpinned({ subagentType: e.subagentType, source, userPins: pins })
         const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
         const deny = tagDecision({ agent: e.subagentType, model: e.model, text, unpinned })
         if (deny) return { deny }
@@ -59,10 +68,11 @@ export function register(on, options = {}) {
         CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
         CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
       }
-      const model = defaultModelFor({ ...e, userPins: pins, env })
+      const model = defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
+    if (e.workflow || !e.tool_use_id) return result
     try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now() }) } catch {}
     return result
   })
@@ -85,15 +95,21 @@ export function register(on, options = {}) {
       if (dataDir) {
         const fs = {
           exists: (p) => $.fs.exists(p),
+          stat: (p) => $.fs.stat(p),
           list: (p) => $.fs.list(p),
+          read: (p) => $.fs.read(p),
+          write: (p, t) => $.fs.write(p, t),
           copy: (a, b) => $.fs.copy(a, b),
           rename: (a, b) => $.fs.rename(a, b),
           remove: (p) => $.fs.remove(p),
         }
-        const r = await migrateLegacy({ legacyDir: `${await claudeDir($)}/model-routing`, dataDir, fs })
+        const legacyDir = `${await claudeDir($)}/model-routing`
+        const r = await migrateLegacy({ legacyDir, dataDir, fs })
         if (r.moved || r.removed) {
-          const what = r.moved ? `dispatch log moved to ${dataDir}/dispatches.jsonl` : r.dropped ? `old dispatch log dropped (${dataDir}/dispatches.jsonl already exists), old settings removed` : 'old settings removed'
-          $.ui.log(`model-routing: ${what}. The old "mode" setting is replaced by requireOpusReason in /config.`)
+          const log = `${dataDir}/dispatches.jsonl`
+          const what = r.moved ? `dispatch log moved to ${log}` : r.merged ? `old dispatch log merged into ${log} (old entries first), old settings removed` : 'old settings removed'
+          const link = r.linked ? ` ${legacyDir} was a link: only the link was removed, its target was left as is.` : ''
+          $.ui.log(`model-routing: ${what}.${link} The old "mode" setting is replaced by requireOpusReason in /config.`)
         }
       }
     } catch (err) {

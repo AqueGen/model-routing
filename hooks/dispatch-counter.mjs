@@ -18,7 +18,7 @@ import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
-import { defaultModelFor } from "./lib/spawn-default.mjs";
+import { BARE, defaultModelFor } from "./lib/spawn-default.mjs";
 import { exploreModel, tierOf } from "./lib/tiers.mjs";
 import { firstModelIn, lastModelIn, readSlice } from "./lib/transcript.mjs";
 
@@ -544,12 +544,14 @@ try {
 
   let advice = null;
   if (!ran) {
+    const pins = userAgentPins(join(configDir(), "agents"));
     const target = defaultModelFor({
       subagentType: agent,
       model: input.model,
       parentModel: session,
-      userPins: userAgentPins(join(configDir(), "agents")),
-      env: { CLAUDE_CODE_SUBAGENT_MODEL: entry.env, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: envForce },
+      source: pins[agent] ? "user" : BARE.includes(agent) ? "built-in" : undefined,
+      userPins: pins,
+      env: { CLAUDE_CODE_SUBAGENT_MODEL: process.env.CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE },
     });
     if (target) {
       const inherited = agent === "Explore" ? exploreModel(session) : session;

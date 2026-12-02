@@ -1354,6 +1354,28 @@ test("no advice with a model param, on a sonnet session, or under the env defaul
   }
 });
 
+test("no spawn record: inherit and 0 in the env silence the advice as they skip the mod, and are not reported", () => {
+  for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: "inherit" }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }]) {
+    const r = hook({ env });
+    try {
+      assert.equal(r.out, "");
+      assert.equal(r.log[0].env, undefined);
+      assert.equal(r.log[0].envForce, undefined);
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("fallback advice skips a user agent named like a built-in that sets a model", () => {
+  const cfg = freshConfigDir();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "gp.md"), "---\nname: general-purpose\nmodel: opus\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript })), "");
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
 test("spawn records older than 24h are pruned on the next hook run, fresh ones stay", () => {
   const r = hook({ old: { "stale.json": Date.now() - 25 * 3600e3, "fresh.json": Date.now() - 3600e3 } });
   try {
