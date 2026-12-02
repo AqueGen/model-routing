@@ -14,7 +14,7 @@ What the plugin changes is the price per token, not that penalty. So:
 | Your situation | What this plugin does |
 | --- | --- |
 | You already dispatch subagents (Superpowers, workflows) | **Saves** - roughly a sixth on the one measured workload: $1.68 with the tier routed down, against $2.01 for the same subagent work repriced at your session's tier |
-| You work mostly in one session and rarely delegate | **No extra dispatches** since 0.17: the anchor no longer recommends dispatching, so what remains is the always-on surcharge below - about 1.9k cache-write tokens per session in the small-case runs. On Opus 5.5 (Claude Code 2.1.330, two runs an arm) neither arm dispatched on either case; the small case cost $0.116 with the plugin against $0.099 without (+17%, all surcharge on a 7-second session), the wide case $2.119 against $2.094 (+1%) ([evidence files](/benchmarks/evidence)). Up to 0.16 it pushed dispatches that would not otherwise have happened, and on this workload that cost roughly a fifth: $1.36 doing it inline against $1.68 routed |
+| You work mostly in one session and rarely delegate | **No extra dispatches** since 0.17: the plugin no longer recommends dispatching, so what remains is the always-on surcharge below - about 588 tokens per session by `claude plugin details` on 0.21 (the 1.9k cache-write tokens measured in the small-case runs below were 0.20, with the SessionStart anchor that 0.21 removed). On Opus 5.5 (Claude Code 2.1.330, two runs an arm, 0.20) neither arm dispatched on either case; the small case cost $0.116 with the plugin against $0.099 without (+17%, all surcharge on a 7-second session), the wide case $2.119 against $2.094 (+1%) ([evidence files](/benchmarks/evidence)). Up to 0.16 it pushed dispatches that would not otherwise have happened, and on this workload that cost roughly a fifth: $1.36 doing it inline against $1.68 routed |
 
 One workload, three runs an arm, on a four-turn session that never had to
 compact - so read the direction as solid and the exact percentage as not.
@@ -28,25 +28,22 @@ Superpowers dispatches opus subagents by default. That is the case this plugin
 is for: the dispatch was going to happen anyway, and routing it down is a
 discount whose only cost is the always-on surcharge below.
 
-Note what the surcharge is and is not. The plugin costs about 1.9k tokens a
+Note what the surcharge is and is not. Historical, measured on 0.20 with the SessionStart anchor that 0.21 removed: the plugin cost about 1.9k tokens a
 session to carry - measured on 2.1.330 as the cache-write difference between
 the small-case arms (10309/10287 against 8413/8412), of which the 2021-byte anchor measured then was
-about 700 and the remaining ~1.2k the skill and agent listings - which is a
-couple of cents against sessions billing $1.40 to $2.00. The anchor
-is now 1861 bytes, about 620 tokens at the ratio an earlier cut measured: on the same eval
-case and CLI, the 3225-byte anchor wrote about 630 fewer cache tokens per
-run than the 5114-byte one it replaced
-([`evals/evidence/small-case-opus55-*-anchor.json`](https://github.com/AqueGen/model-routing/tree/main/evals/evidence)). The
+about 700 and the remaining ~1.2k the skill and agent listings - a
+couple of cents against sessions billing $1.40 to $2.00. On 0.21 there is no anchor and the skill is far shorter:
+`claude plugin details` projects about 588 tokens always-on (skill ~80, the seven agents ~40 to ~100 each, the stats skill ~60). It is a projection, not a cache-write measurement like the 1.9k. Earlier anchor cuts are in
+[`evals/evidence/small-case-opus55-*-anchor.json`](https://github.com/AqueGen/model-routing/tree/main/evals/evidence), and the
 committed `claude plugin details` output in [`evals/evidence/`](https://github.com/AqueGen/model-routing/tree/main/evals/evidence)
-(~700 tokens) is older - 0.14.0, seven agents - and lower than the
-subtraction above. That is not where the 23% comes from. It comes from dispatches happening
+(~700 tokens) is older still - 0.14.0, seven agents. None of that is where the 23% comes from. It comes from dispatches happening
 that otherwise would not have: on the same question the plugin arm delegated in
 3 runs of 3 and the plugin-free arm in 0 of 3. That was measured on 2026-08-17; on
 2026-10-02 an Opus 5.5 session answered the
 same question with one grep and one read and delegated in 0 of 2 under both the
-old and the current anchor, so this case no longer separates the arms on Opus
-5.5 ([`evals/evidence/small-case-opus55-*-anchor.json`](https://github.com/AqueGen/model-routing/tree/main/evals/evidence)). Since 0.17 the anchor and the
-skill no longer recommend dispatching at all - they only route a dispatch
+old and the then-current anchor, so this case no longer separates the arms on Opus
+5.5 ([`evals/evidence/small-case-opus55-*-anchor.json`](https://github.com/AqueGen/model-routing/tree/main/evals/evidence)). Since 0.17 the skill
+no longer recommends dispatching at all - it only routes a dispatch
 that something else asked for - so the plugin should no longer move that
 split in either direction, and only the discount remains.
 
@@ -88,7 +85,7 @@ Attribution over the same week, across all 266 dispatches, 199 of which ran belo
 | An explicit `model=` on the dispatch | 127 | Behavioural. This is the routing rules being applied, and nothing enforces them |
 | Claude Code's built-in `Explore` | 4 | Not this plugin at all |
 
-The honest reading: the automatic half is fully attributable, the behavioural half depends on the session actually following the anchor, and these numbers have no control group of their own - this is the author's own workload measured with the author's own tool, with no before-install baseline. `CLAUDE_CODE_SUBAGENT_MODEL` was not set in this window, which the report would otherwise have annotated per row.
+The honest reading: the automatic half is fully attributable, the behavioural half depended on the session following the 0.13 anchor (since removed), and these numbers have no control group of their own - this is the author's own workload measured with the author's own tool, with no before-install baseline. `CLAUDE_CODE_SUBAGENT_MODEL` was not set in this window, which the report would otherwise have annotated per row.
 
 For the behavioural half there is now a control group, just a much smaller one: [`evals/`](/benchmarks/evals) runs the same question with and without the plugin loaded. Up to 0.16 the plugin arm delegated a codebase question to `scout` in 3 of 3 runs and the plugin-free arm in 0 of 3, grepping inline despite having `Explore` available. That push was the cost described above, so since 0.17 the case grades the opposite: the plugin arm should answer inline like the baseline.
 

@@ -20,7 +20,7 @@ For local development: clone the repo and
 ## Requirements
 
 - Claude Code with plugin support (agents, skills, hooks).
-- The cost line above the prompt is a Claude Code mod: it appears after the session's first subagent and was tested on Claude Code 2.1.330. Mods need 2.1.287 or later; on a version without them everything else works and the line is simply absent. Dollars are Claude API list prices, as in the dispatch report.
+- The plugin ships a Claude Code mod. It provides the [automatic default](/guides/configuration) for bare dispatches, the [tag check](/guides/tag-check), the one-time migration of the old dispatch log and the cost line above the prompt (which appears after the session's first subagent). Mods need Claude Code 2.1.287 or later in the terminal, and 2.1.286 or later in the Desktop app; the plugin was tested on 2.1.330. Mods are off under `disableAllHooks`, under `--safe-mode`, under an organization's `allowManagedModsOnly`, and in Desktop WSL sessions. Without the mod the skill, the agents and the dispatch counter still work, and the counter prints advice for bare dispatches instead of the default being applied. Dollars are Claude API list prices, as in the dispatch report.
 - `node` 18+ on PATH - used only by the dispatch counter and
   `/model-routing:stats`. The routing itself (skill, agents) works without node; if node is missing you lose stats, nothing
   else, and the stats command says so instead of printing nothing.
@@ -34,7 +34,7 @@ For local development: clone the repo and
 - Continuing a stuck agent uses `SendMessage` when the harness provides
   it; where it is absent the skill falls back to re-dispatching with the
   packaged state. Neither path is a hard requirement.
-- What "read-only" means here: scout, reviewer, task-reviewer and test-runner
+- What "read-only" means here: scout, surveyor, reviewer, task-reviewer and test-runner
   block the file-edit tools (`Edit`, `Write`, `NotebookEdit`) at the tool
   level via `disallowedTools`. `Bash` (needed to run tests and inspect
   repos) and MCP tools remain available and could in principle mutate

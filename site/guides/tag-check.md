@@ -10,7 +10,7 @@ A dispatch goes through unless it is one of these:
 
 | Case | Needs |
 | --- | --- |
-| `model-routing:implementer`, or an agent with no pin of its own (`general-purpose`, `Explore`, `claude`, `Plan`, and your agents that set no `model` or `model: inherit`), dispatched with `model` opus or fable | an `[opus: ...]` tag |
+| `model-routing:implementer`, or an agent with no pin of its own (`general-purpose`, `Explore`, `claude`, `Plan`, and your agents in `<config>/agents` that set no `model` or `model: inherit`), dispatched with `model` opus or fable | an `[opus: ...]` tag |
 | `model-routing:reviewer` | `[final]` |
 
 Everything else is allowed: pinned agents on their own pin, `task-reviewer`, `test-runner`, `scout`, `fork` and agents from other plugins. Agents are matched by their full name, so only this plugin's `implementer` and `reviewer` count.

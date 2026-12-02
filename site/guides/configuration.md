@@ -16,7 +16,7 @@ The option is a row in `/config` (Claude Code 2.1.269 or later), titled "Require
 
 ## What you get with no configuration
 
-- **A default model for bare dispatches.** `general-purpose`, `Explore`, `claude`, `Plan` and your own agents that set no `model` (or `model: inherit`) run on `sonnet`, and `Explore` on `haiku`, but only when the session model is strictly above that. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. It runs in the plugin's mod, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)); without the mod a bare dispatch inherits the session model and the dispatch counter prints the advice below instead.
+- **A default model for bare dispatches.** `general-purpose`, `Explore`, `claude`, `Plan` and your own agents that set no `model` (or `model: inherit`) run on `sonnet`, and `Explore` on `haiku`, but only when the session model is strictly above that. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set to any value (the plugin does not special-case `inherit` or `0`). Your own agents here means those in `<config>/agents`; project `.claude/agents` are not read. It runs in the plugin's mod, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)); without the mod a bare dispatch inherits the session model and the dispatch counter prints the advice below instead.
 - **A cost line** above the prompt, read-only, see [the cost line](#the-cost-line).
 - **A dispatch log** and `/model-routing:stats`, see [Dispatch counter](/reference/dispatch-counter).
 
@@ -38,16 +38,16 @@ After every `Agent` or `Task` dispatch the dispatch counter hook (PostToolUse) c
 model-routing: <agent> ran on <model>, above the session model <session model>. This may cost more than planned.
 ```
 
-This one appears when the model the dispatch will run on can be inferred and ranks above the session model. The hook infers the model from the `model` parameter, this plugin's agent pins, three curated foreign pins, the frontmatter of your own agents in `<config>/agents` and `CLAUDE_CODE_SUBAGENT_MODEL`. It cannot see the frontmatter pin of another plugin's agent or of a project's `.claude/agents`, so such an agent gets no notice.
+This one appears when the model the dispatch will run on can be inferred and ranks above the session model. The hook infers the model from the `model` parameter, this plugin's agent pins, three curated foreign pins, the frontmatter of your own agents in `<config>/agents` (project `.claude/agents` are not read) and `CLAUDE_CODE_SUBAGENT_MODEL`. It cannot see the frontmatter pin of another plugin's agent or of a project's `.claude/agents`, so such an agent gets no notice.
 
 ```text
 model-routing: a <agent> dispatch with no model runs on <inherited model>. Pass model "<suggested>" for ordinary work, or "<family>" when the task needs that reasoning.
 ```
 
-This one appears when the dispatch had no `model`, the automatic default would have applied, and the dispatch did not get it (the mod was not running). It never appears when the default was applied.
+This one appears when the dispatch had no `model`, the automatic default would have applied, and the mod left no record of the dispatch (usually because the mod is not running; it also shows if the mod ran but could not write its record). It does not appear when the default was applied and recorded.
 
 ## Data
 
 The dispatch log is `dispatches.jsonl` in `${CLAUDE_PLUGIN_DATA}`, which is `~/.claude/plugins/data/<id>/` (`<id>` is the plugin identifier with every character other than a letter, digit, `_` or `-` replaced by `-`). It is kept across plugin updates, pruned to 30 days, and Claude Code deletes the directory when you uninstall the plugin from its last install place (`claude plugin uninstall --keep-data` keeps it). Delete the file any time to reset the stats.
 
-Earlier versions kept it in `~/.claude/model-routing`. On the first session start after the update the plugin moves the log to the new place, removes the old directory including the old `config.json`, and prints a one-line notice. The old `mode`, `exempt`, `redirect`, `bareDispatch`, `isOn`, `autoSwitch` and `showStats` keys are gone; the closest replacement for `mode` is `requireOpusReason`.
+Earlier versions kept it in `~/.claude/model-routing`. On the first session start after the update the plugin moves the log to the new place, removes the old directory including the old `config.json`, and prints a one-line notice. This runs in the mod, so on a Claude Code without mods the old log is not moved and stats start empty. The old `mode`, `exempt`, `redirect`, `bareDispatch`, `isOn`, `autoSwitch` and `showStats` keys are gone; the closest replacement for `mode` is `requireOpusReason`.
