@@ -12,7 +12,6 @@ earns its cost (the knobs themselves:
 | Code review (`reviewer`) | opus | high | Review is an asymmetric bet - one pass guards against a bug that costs far more if it ships, so it is the one place to prefer the top tier by default. | High. Opus 5.5 at `medium` matches or exceeds Opus 5 at `high` on coding (vendor evidence), but on `evals/reviewer-seeded-bugs` medium and high both found 12/12 seeded bugs and medium was not cheaper (warm mean $0.159 against $0.150); the case is saturated, so the pin stays high. |
 | Per-task review in a plan loop (`task-reviewer`) | sonnet | high | Superpowers SDD scales the model of its per-task reviews and scoped re-reviews to the diff, with a mid-tier floor; a sonnet-pinned agent takes those seats instead of `reviewer` with `model=sonnet`, which undercuts its pin. Final, whole-branch, high-risk and pre-PR review stays on `reviewer`. | High: same correctness job as `reviewer`, on a smaller diff. |
 | Tests / builds (`test-runner`) | haiku | low | Running a command and summarizing output is mechanical; the value is keeping raw logs out of the main context, not the model doing it. | Low: no reasoning, just report. |
-| Diff sanity gate (`verifier`) | haiku | medium | Checking a diff matches its task (scope, completeness, obvious breakage) is a cheap spot-check, not a quality judgment. | Medium: completeness is the job, and at `low` Haiku 5.5 "is more likely to skip a search, stop early, or skip a check". |
 | E2E / failure interpretation (`e2e-runner`) | sonnet | medium | Driving a browser and telling a product bug from a flake needs some judgment, but not top-tier reasoning. | Medium: real interpretation, clear method. |
 | Planning, architecture (and a high-risk review, if you ask the main session for it) | main session (strongest) | high | These set the direction everything else follows - the one place raw capability changes the outcome most. | High: a wrong call here is the most expensive kind to unwind. |
 
@@ -49,3 +48,39 @@ implemented on Claude Code's native
 [subagents](https://code.claude.com/docs/en/sub-agents) (frontmatter
 `model`/`effort` pins, per-dispatch `model` override) rather than any
 external machinery.
+
+## Routing makes a dispatch cheaper, not cheap
+
+A subagent starts empty, so everything it reads is a cache write, while the main session pays cache read for context it already holds. That penalty is paid whether or not the tier is routed down, so routing only pays off on work that was going to be delegated anyway. On one wide-reading session, doing the work inline cost $1.36 and delegating with the tier routed down $1.68, both measured; delegating at the session tier comes to $2.01, which is the same measured subagent tokens repriced at the higher tier. Route every dispatch, and do not manufacture dispatches to collect the saving.
+
+## Effort is the second knob
+
+Effort moves cost as hard as tier does, and it shapes every token in a response, tool calls included: at lower effort the model folds operations into fewer calls and skips preamble, so a cheap pin saves twice. An effort pin is measured against the level the dispatch would otherwise inherit from the session, not against the pinned model's own default, so `implementer` at `medium` steps down from a session running `high` and buys nothing on a session already at `medium`. Re-sweep effort on your own evals after a model change instead of carrying old settings across generations. The top levels also change what a model does after the work is done: at `xhigh` and `max` Sonnet 5.5 starts its own rounds of review and verification, which is why they are session or Workflow choices and never an agent pin.
+
+## Splitting exploration by what the question demands
+
+Enumerating and tracing (list these stages in order, which files import X) is breadth, and breadth runs correctly a tier down: that is `surveyor` on haiku. Working out what code actually does (does this loop retry, what does this function return for that input) is not breadth, and the cheap tier fails it in a way that looks confident: that is `scout` on sonnet. Both halves are measured in `evals/` on one generated fixture at three runs each: on a twelve-stage tracing question Haiku 4.5 answered correctly every run at a third of sonnet's price; on a question whose code contains an obvious wrong answer it took the bait once in three runs while sonnet took it in none. Three runs cannot pin a failure rate. The reason to keep judgement on sonnet is the asymmetry: a cheap right answer saves cents, while a cheap wrong one arrives looking identical and sends the main session back to read the files itself.
+
+## Sizing implementer dispatches
+
+Each subagent re-reads files from scratch, so ten one-line edits as ten agents cost more than one agent with ten edits. The other end costs more: every turn re-reads the agent's whole context, so volume grows with turns times context. Over 30 days of one user's subagent transcripts (421 `implementer` runs), the heaviest tenth processed 61% of implementer input volume and 60% of cost at API list prices; those runs took 118-777 turns and 98% of their input was cache reads. About half of the fifteen heaviest were multi-task batches or whole review-fix lists, the rest single plan tasks too big for one run. The saving from splitting is a prediction: each fresh agent pays the file re-read and a new cache write again.
+
+## Refusals are not weak results
+
+Fable, Opus 5.5, Sonnet 5.5 and Haiku 5.5 ship safety classifiers that can decline a request outright. A step up no longer reliably clears it: some decline categories are not retried by a fallback model at all, and which classifier fired is invisible from inside a dispatch. So a declined dispatch goes back to the main session to rephrase or drop, not to opus by reflex.
+
+## A pin is a floor against overrides and a ceiling against the session
+
+A pin states how much reasoning a role needs, so `reviewer` dispatched with `model=haiku` is a weaker review rather than a cheaper one, yet it still counts as cheaper than the session in every cost figure. Against the session model the pin is a ceiling: it says the task never needs more than X. The automatic default for bare dispatches of unpinned agents (sonnet, Explore on haiku, only when the session model is strictly higher, never raising a model) covers the case where nothing was chosen at all. It is skipped when the call passes `model` or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set.
+
+## Advise before the work
+
+When implementation is dispatched with no approved plan, briefing a cheap agent to return the plan only and checking it in the main session costs one short turn and beats finding the wrong approach in a finished diff. Anthropic reports this as the advisor strategy: Sonnet 5 with a Fable 5 advisor within 10% of Fable 5's SWE-bench Pro score at 63% of the price. With a plan already approved, that check has happened.
+
+## Workflows
+
+Every `agent()` call without `model` or `effort` opts inherits the session model at session effort, multiplied by the fan-out, so one forgotten opt in a 50-agent workflow can outweigh every other routing decision. Mechanical stages get a cheap model and `effort: low`; a haiku search stage that has to be complete gets `medium`. On resume, completed agents return cached results, but replay follows start order: caching stops at the first agent that did not finish, so many small agents survive a pause better than one long one. A run is flagged as a large workflow above 25 agents or a projected 1.5M tokens, the runtime caps a run at 16 concurrent agents and 1000 total, and workflow subagents run in `acceptEdits`, so a broad allowlist applies to every agent in the fan-out.
+
+## Model aliases
+
+Pins use family aliases (opus, sonnet, haiku), which the harness resolves to the current model of each family on the Anthropic API; cloud platforms lag. A generation jump upgrades every pin automatically, but prices and per-model effort defaults do not follow the alias, so check them on every launch.
