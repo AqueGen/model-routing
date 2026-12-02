@@ -45,4 +45,4 @@ For local development: clone the repo and
 
 ## Turn it off or remove
 
-The `enabledPlugins` entry in `~/.claude/settings.json` named above, or the `/plugin` menu, is where the plugin is toggled. The dispatch log at `${CLAUDE_PLUGIN_DATA}/dispatches.jsonl` (`~/.claude/plugins/data/<id>/`) can be deleted any time to reset the stats; a missing file just means zero. Uninstalling the plugin deletes the log too; `claude plugin uninstall --keep-data` keeps it.
+The `enabledPlugins` entry in `~/.claude/settings.json` named above, or the `/plugin` menu, is where the plugin is toggled. The dispatch log at `${CLAUDE_PLUGIN_DATA}/dispatches.jsonl` (`~/.claude/plugins/data/<id>/`), with `dispatches-legacy.jsonl` beside it if an older version's log was moved there, can be deleted any time to reset the stats; a missing file just means zero. Uninstalling the plugin deletes the log too; `claude plugin uninstall --keep-data` keeps it.

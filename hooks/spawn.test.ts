@@ -81,7 +81,10 @@ for (const [name, env] of [['HOME', { HOME: 'C:/home' }], ['USERPROFILE', { USER
 test('workflow spawns and spawns without a tool call leave no spawn record', async ($, on) => {
   const files: Record<string, string> = {}
   await spawn($, on, { tool_use_id: '' }, files)
-  for (const id of ['wf1', 'wf2', 'wf3']) await $.agent.spawn({ tool_use_id: id, prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', workflow: { runId: `wf_${id}`, agentIndex: 1 } } as any)
+  for (const id of ['wf1', 'wf2', 'wf3']) {
+    const r = await $.agent.spawn({ tool_use_id: id, prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', workflow: { runId: `wf_${id}`, agentIndex: 1 } } as any)
+    expect(r.model).toBe('claude-opus-5-5')
+  }
   expect(Object.keys(files).filter((k) => k.includes('/spawns/'))).toEqual([])
 })
 

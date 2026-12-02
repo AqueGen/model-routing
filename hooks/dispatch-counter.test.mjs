@@ -1291,7 +1291,7 @@ function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, i
   writeFileSync(transcript, JSON.stringify({ model: session }) + "\n");
   if (spawn) writeFileSync(join(data, "spawns", "toolu_1.json"), JSON.stringify({ model: spawn, ts: Date.now() }));
   for (const [name, ts] of Object.entries(old ?? {})) writeFileSync(join(data, "spawns", name), JSON.stringify({ model: "x", ts }));
-  const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: id, tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript }), env);
+  const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: id, tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript, cwd: cfg }), env);
   const log = readFileSync(join(data, "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
   return { cfg, data, out, log };
 }
@@ -1372,8 +1372,48 @@ test("fallback advice skips a user agent named like a built-in that sets a model
   const transcript = join(cfg, "s.jsonl");
   writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
   try {
-    assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript })), "");
+    assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript, cwd: cfg })), "");
   } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("no spawn record: a haiku-pinned project general-purpose gets no advice, nor does an event without cwd", () => {
+  const cfg = freshConfigDir();
+  const project = join(cfg, "repo", "sub");
+  mkdirSync(join(cfg, "repo", ".claude", "agents"), { recursive: true });
+  mkdirSync(project);
+  writeFileSync(join(cfg, "repo", ".claude", "agents", "gp.md"), "---\nname: general-purpose\nmodel: haiku\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    for (const where of [{ cwd: project }, {}]) {
+      assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript, ...where })), "");
+    }
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("stats and report count the legacy log ahead of the current one", () => {
+  const cfg = freshConfigDir();
+  const base = { agent: "general-purpose", model: null, session: "claude-opus-5-5", ran: "claude-sonnet-5-5" };
+  writeLog(cfg, [{ ...base, ts: Date.now() }]);
+  writeFileSync(join(cfg, "plugin-data", "dispatches-legacy.jsonl"), JSON.stringify({ ...base, ts: Date.now() - 2 * 86400e3 }) + "\n");
+  try {
+    assert.match(run(["stats"], cfg), /^routed-down: 1 today · 2 7d$/);
+    assert.match(run(["report"], cfg), /2 of 2 dispatches/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("the hook prunes the legacy log to 30 days and deletes it once empty", () => {
+  const r = hook();
+  const legacy = join(r.data, "dispatches-legacy.jsonl");
+  const old = { agent: "x", model: null, session: null, ts: Date.now() - 40 * 86400e3 };
+  try {
+    writeFileSync(legacy, [old, { ...old, ts: Date.now() - 86400e3 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+    run([], r.cfg, JSON.stringify({ tool_name: "Agent", tool_input: {} }));
+    assert.equal(readFileSync(legacy, "utf-8").trim().split("\n").length, 1);
+    writeFileSync(legacy, JSON.stringify(old) + "\n");
+    run([], r.cfg, JSON.stringify({ tool_name: "Agent", tool_input: {} }));
+    assert.deepEqual(readdirSync(r.data).filter((n) => n.startsWith("dispatches-legacy")), []);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
 test("spawn records older than 24h are pruned on the next hook run, fresh ones stay", () => {
@@ -1417,7 +1457,7 @@ test("fallback advice reaches a user agent with model: inherit, not one with a p
     const transcript = join(cfg, "s.jsonl");
     writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
     try {
-      const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "mine" }, transcript_path: transcript }));
+      const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "mine" }, transcript_path: transcript, cwd: cfg }));
       if (expectAdvice) assert.match(JSON.parse(out).systemMessage, /a mine dispatch with no model runs on opus-5-5\. Pass model "sonnet"/);
       else assert.equal(out, "");
     } finally { rmSync(cfg, { recursive: true, force: true }); }

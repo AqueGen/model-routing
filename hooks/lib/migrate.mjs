@@ -1,4 +1,5 @@
 const LOG = 'dispatches.jsonl'
+const LEGACY = 'dispatches-legacy.jsonl'
 
 async function removeTree(fs, dir) {
   for (const f of await fs.list(dir)) {
@@ -26,31 +27,21 @@ export async function migrateLegacy({ legacyDir, dataDir, fs }) {
   if (!(await fs.exists(legacyDir))) return { moved: false, removed: false }
   const linked = !!(await fs.stat(legacyDir)).isLink
   let moved = false
-  let merged = false
   const src = `${legacyDir}/${LOG}`
-  const dest = `${dataDir}/${LOG}`
-  const changed = () => new Error(`${dest} changed during the migration, retrying at the next start`)
+  const dest = `${dataDir}/${LEGACY}`
   if (await fs.exists(src)) {
     if (await fs.exists(dest)) {
-      // shortcut: one read of each log, so a log over the 4 MiB $.fs.read cap fails here and stays in place; read in ranges if that shows up.
-      const before = await fs.read(dest)
-      const old = lines(await fs.read(src))
-      const seen = new Set(old)
-      const all = [...old, ...lines(before).filter((l) => !seen.has(l))]
-      await replace(fs, dest, async (tmp) => {
-        await fs.write(tmp, all.length ? `${all.join('\n')}\n` : '')
-        if ((await fs.read(dest)) !== before) throw changed()
-      })
-      merged = true
+      // shortcut: the dedupe reads and rewrites the whole legacy file, so past the 4 MiB $.fs cap it fails and stays in place; it runs only when an earlier move left the old dir behind.
+      const have = lines(await fs.read(dest))
+      const seen = new Set(have)
+      const add = lines(await fs.read(src)).filter((l) => !seen.has(l))
+      if (add.length) await replace(fs, dest, (tmp) => fs.write(tmp, `${[...have, ...add].join('\n')}\n`))
     } else {
-      await replace(fs, dest, async (tmp) => {
-        await fs.copy(src, tmp)
-        if (await fs.exists(dest)) throw changed()
-      })
-      moved = true
+      await replace(fs, dest, (tmp) => fs.copy(src, tmp))
     }
+    moved = true
   }
   if (linked) await fs.remove(legacyDir)
   else await removeTree(fs, legacyDir)
-  return { moved, removed: true, ...(merged ? { merged } : {}), ...(linked ? { linked } : {}) }
+  return linked ? { moved, removed: true, linked } : { moved, removed: true }
 }

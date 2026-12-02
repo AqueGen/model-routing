@@ -33,41 +33,57 @@ async function setup({ legacy = true } = {}) {
   }
   return { legacyDir, dataDir }
 }
+const LEGACY = (d) => `${d.dataDir}/dispatches-legacy.jsonl`
+const ACTIVE = (d) => `${d.dataDir}/dispatches.jsonl`
+const CAP = 4 * 1024 * 1024
+const capped = {
+  ...fs,
+  read: async (p) => { const t = await fs.read(p); if (t.length > CAP) throw new Error('over 4 MiB'); return t },
+  write: async (p, t) => { if (t.length > CAP) throw new Error('over 4 MiB'); return fs.write(p, t) },
+}
 
-test('moves log and removes legacy dir', async () => {
+test('moves the log to the legacy file and removes the legacy dir', async () => {
   const d = await setup()
   assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
-  assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), LINES)
+  assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
+  assert.equal(existsSync(ACTIVE(d)), false)
   assert.equal(existsSync(d.legacyDir), false)
 })
 
-test('a data log from a fallback dispatch is merged after the legacy lines, once', async () => {
+test('an append to the active log during either branch is never lost', async () => {
+  for (const pre of [null, '{"a":1}\n']) {
+    const d = await setup()
+    await fsp.writeFile(ACTIVE(d), 'x\n')
+    if (pre) await fsp.writeFile(LEGACY(d), pre)
+    const racy = {
+      ...fs,
+      copy: async (a, b) => { await fsp.appendFile(ACTIVE(d), 'y\n'); await fs.copy(a, b); await fsp.appendFile(ACTIVE(d), 'z\n') },
+      read: async (p) => { await fsp.appendFile(ACTIVE(d), 'y\n'); const t = await fs.read(p); await fsp.appendFile(ACTIVE(d), 'z\n'); return t },
+      rename: async (a, b) => { await fs.rename(a, b); await fsp.appendFile(ACTIVE(d), 'w\n') },
+    }
+    await migrateLegacy({ ...d, fs: racy })
+    const active = lines(await fsp.readFile(ACTIVE(d), 'utf8'))
+    assert.equal(active[0], 'x')
+    assert.ok(active.includes('y') && active.includes('z') && active.includes('w'), active.join(','))
+    assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
+  }
+})
+
+test('a legacy log over 4 MiB migrates under the $.fs read and write caps', async () => {
   const d = await setup()
-  const fallback = '{"a":9}\n'
-  await fsp.writeFile(`${d.dataDir}/dispatches.jsonl`, fallback)
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: true, merged: true })
+  const big = `${'{"pad":"' + 'x'.repeat(200) + '"}\n'}`.repeat(25000)
+  await fsp.writeFile(`${d.legacyDir}/dispatches.jsonl`, big)
+  assert.ok(big.length > CAP)
+  assert.deepEqual(await migrateLegacy({ ...d, fs: capped }), { moved: true, removed: true })
+  assert.equal((await fsp.stat(LEGACY(d))).size, big.length)
+})
+
+test('an earlier partial move is deduplicated, and two runs add nothing twice', async () => {
+  const d = await setup()
+  await fsp.writeFile(LEGACY(d), '{"a":1}\n{"a":2}\n')
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
   assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: false })
-  assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), LINES + fallback)
-  assert.equal(existsSync(d.legacyDir), false)
-})
-
-test('a merge that finds the legacy lines already in place adds no duplicates', async () => {
-  const d = await setup()
-  await fsp.writeFile(`${d.dataDir}/dispatches.jsonl`, `${LINES}{"a":9}\n`)
-  await migrateLegacy({ ...d, fs })
-  assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), `${LINES}{"a":9}\n`)
-})
-
-test('a data log changed during the merge keeps both logs for the next start', async () => {
-  const d = await setup()
-  const dest = `${d.dataDir}/dispatches.jsonl`
-  await fsp.writeFile(dest, 'x\n')
-  let reads = 0
-  const racy = { ...fs, read: async (p) => { const t = await fs.read(p); if (p === dest && ++reads === 1) await fsp.appendFile(dest, 'y\n'); return t } }
-  await assert.rejects(migrateLegacy({ ...d, fs: racy }), /changed during the migration/)
-  assert.equal(await fsp.readFile(dest, 'utf8'), 'x\ny\n')
-  assert.equal(existsSync(`${d.legacyDir}/dispatches.jsonl`), true)
-  assert.deepEqual(await fsp.readdir(d.dataDir), ['dispatches.jsonl'])
+  assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
 })
 
 test('a linked legacy dir: only the link goes, its target survives two migrations', async () => {
@@ -81,7 +97,7 @@ test('a linked legacy dir: only the link goes, its target survives two migration
   assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: false })
   assert.equal(await fsp.readFile(join(target, 'unrelated.txt'), 'utf8'), 'keep')
   assert.equal(await fsp.readFile(join(target, 'dispatches.jsonl'), 'utf8'), LINES)
-  assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), LINES)
+  assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
   assert.equal(existsSync(d.legacyDir), false)
 })
 
@@ -110,16 +126,11 @@ test('no legacy dir does nothing', async () => {
   assert.deepEqual(await fsp.readdir(d.dataDir), [])
 })
 
-test('second call is a no-op', async () => {
-  const d = await setup()
-  await migrateLegacy({ ...d, fs })
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: false })
-  assert.equal((await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8')).trim().split('\n').length, 3)
-})
-
 test('leftover temp file is ignored', async () => {
   const d = await setup()
-  await fsp.writeFile(`${d.dataDir}/dispatches.jsonl.tmp-1`, LINES)
+  await fsp.writeFile(`${LEGACY(d)}.tmp-1`, LINES)
   assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
-  assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), LINES)
+  assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
 })
+
+function lines(t) { return t.split('\n').filter(Boolean) }

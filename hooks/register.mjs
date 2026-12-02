@@ -68,7 +68,7 @@ export function register(on, options = {}) {
         CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
         CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
       }
-      const model = defaultModelFor({ ...e, source, userPins: pins, env })
+      const model = e.workflow ? null : defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
@@ -106,8 +106,7 @@ export function register(on, options = {}) {
         const legacyDir = `${await claudeDir($)}/model-routing`
         const r = await migrateLegacy({ legacyDir, dataDir, fs })
         if (r.moved || r.removed) {
-          const log = `${dataDir}/dispatches.jsonl`
-          const what = r.moved ? `dispatch log moved to ${log}` : r.merged ? `old dispatch log merged into ${log} (old entries first), old settings removed` : 'old settings removed'
+          const what = r.moved ? `old dispatch log moved to ${dataDir}/dispatches-legacy.jsonl, stats read it with the current log` : 'old settings removed'
           const link = r.linked ? ` ${legacyDir} was a link: only the link was removed, its target was left as is.` : ''
           $.ui.log(`model-routing: ${what}.${link} The old "mode" setting is replaced by requireOpusReason in /config.`)
         }

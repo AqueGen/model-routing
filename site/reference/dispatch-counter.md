@@ -1,6 +1,6 @@
 # Dispatch counter
 
-Every Agent dispatch is logged by a PostToolUse hook (agent name, the `model` param, `CLAUDE_CODE_SUBAGENT_MODEL` and its FORCE flag when set, the session model, and the model the dispatch actually ran on when the mod recorded it - nothing else) to `${CLAUDE_PLUGIN_DATA}/dispatches.jsonl`, which is `~/.claude/plugins/data/<id>/`. The log is self-pruned to 30 days, kept across plugin updates and deleted when you uninstall the plugin. Stats show how much work routing actually kept off your session model - real counts, not invented dollar savings:
+Every Agent dispatch is logged by a PostToolUse hook (agent name, the `model` param, `CLAUDE_CODE_SUBAGENT_MODEL` and its FORCE flag when set, the session model, and the model the dispatch actually ran on when the mod recorded it - nothing else) to `${CLAUDE_PLUGIN_DATA}/dispatches.jsonl`, which is `~/.claude/plugins/data/<id>/`. History moved over from older versions sits beside it in `dispatches-legacy.jsonl` and is read together with it. The log is self-pruned to 30 days, kept across plugin updates and deleted when you uninstall the plugin. Stats show how much work routing actually kept off your session model - real counts, not invented dollar savings:
 
 ```text
 /model-routing:stats

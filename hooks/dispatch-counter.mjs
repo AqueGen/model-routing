@@ -8,11 +8,12 @@
 //
 // Window flags (stats/report/tokens): --days N (default 7), --ago M shifts the
 // window back M days, --session <family> scopes to sessions on that model.
-// Log lives in ${CLAUDE_PLUGIN_DATA}/dispatches.jsonl and self-prunes to 30d.
+// Log lives in ${CLAUDE_PLUGIN_DATA}/dispatches.jsonl, plus dispatches-legacy.jsonl
+// moved from the old location; both self-prune to 30d.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
@@ -38,6 +39,7 @@ const versionSuffix = PLUGIN_VERSION ? ` - model-routing ${PLUGIN_VERSION}` : ""
 const dataDir = () => process.env.CLAUDE_PLUGIN_DATA?.trim()
   || join(homedir(), ".claude", "plugins", "data", "model-routing-model-routing");
 const dataFile = () => join(dataDir(), "dispatches.jsonl");
+const legacyFile = () => join(dataDir(), "dispatches-legacy.jsonl");
 
 // Bad flag values fall back to the default: a stats tool must never be harder to run than the thing it measures.
 function windowFromArgs(argv) {
@@ -82,6 +84,13 @@ const BUILTIN_AGENTS = new Set(["Explore", "Plan"]);
 const builtinModel = (e) => e.agent === "Explore" ? exploreModel(e.session) : e.session ?? null;
 const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent) && !userPin(e.agent)?.inherit;
 
+function projectDefines(cwd, agent) {
+  for (let d = resolve(cwd); ; d = dirname(d)) {
+    if (Object.hasOwn(userAgentPins(join(d, ".claude", "agents")), agent)) return true;
+    if (dirname(d) === d) return false;
+  }
+}
+
 function readEntries(file) {
   if (!existsSync(file)) return [];
   return readFileSync(file, "utf-8")
@@ -109,7 +118,7 @@ if (process.argv[2] === "stats" || process.argv[2] === "report") {
   const winLabel = (win.ago ? `${win.days}d ending ${win.ago}d ago` : `${win.days}d`)
     + (sf ? `, ${sf} sessions` : "");
   const dayStart = new Date().setHours(0, 0, 0, 0);
-  const entries = readEntries(dataFile())
+  const entries = [...readEntries(legacyFile()), ...readEntries(dataFile())]
     .filter((e) => e.ts >= win.start && e.ts < win.end)
     .filter((e) => !sf || (e.session && shortModel(e.session).toLowerCase().includes(sf)));
   if (!entries.length) {
@@ -549,7 +558,7 @@ try {
       subagentType: agent,
       model: input.model,
       parentModel: session,
-      source: pins[agent] ? "user" : BARE.includes(agent) ? "built-in" : undefined,
+      source: !event.cwd || projectDefines(event.cwd, agent) ? undefined : pins[agent] ? "user" : BARE.includes(agent) ? "built-in" : undefined,
       userPins: pins,
       env: { CLAUDE_CODE_SUBAGENT_MODEL: process.env.CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE },
     });
@@ -570,10 +579,13 @@ try {
     }));
   }
   // The negated >= form also fires when the head entry's ts is missing or NaN, so a junk head line cannot block pruning forever.
-  const entries = readEntries(file);
   const cutoff = Date.now() - RETENTION_MS;
-  if (entries.length && !(entries[0].ts >= cutoff)) {
-    writeFileSync(file, entries.filter((e) => e.ts >= cutoff).map((e) => JSON.stringify(e)).join("\n") + "\n");
+  for (const f of [file, legacyFile()]) {
+    const entries = readEntries(f);
+    if (!entries.length || entries[0].ts >= cutoff) continue;
+    const keep = entries.filter((e) => e.ts >= cutoff);
+    if (!keep.length && f !== file) unlinkSync(f);
+    else writeFileSync(f, keep.map((e) => JSON.stringify(e)).join("\n") + "\n");
   }
 } catch {
   // Never fail the hook: a broken counter must not break tool use.

@@ -32,11 +32,11 @@ test('session.start moves the legacy log and shows one transcript line', async (
   const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\n', 'C:/cfg/model-routing/config.json': '{}' }
   const logs = stub($, on, 'C:/data', files)
   await start($)
-  expect(files['C:/data/dispatches.jsonl']).toBe('a\n')
+  expect(files['C:/data/dispatches-legacy.jsonl']).toBe('a\n')
   expect(Object.keys(files).some((k) => k.startsWith('C:/cfg/model-routing'))).toBe(false)
   expect(logs.length).toBe(1)
   expect(logs[0].to).not.toBe('debug')
-  expect(logs[0].text).toMatch(/moved to C:\/data\/dispatches\.jsonl/)
+  expect(logs[0].text).toMatch(/moved to C:\/data\/dispatches-legacy\.jsonl/)
   expect(logs[0].text).toMatch(/requireOpusReason/)
 })
 
@@ -48,22 +48,22 @@ test('an empty CLAUDE_PLUGIN_DATA skips the migration', async ($, on) => {
   expect(logs.length).toBe(0)
 })
 
-test('a data log from a fallback dispatch is merged after the old one and survives a second start', async ($, on) => {
+test('a data log from a fallback dispatch stays as is and the old log lands beside it, once', async ($, on) => {
   const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\nb\n', 'C:/cfg/model-routing/config.json': '{}', 'C:/data/dispatches.jsonl': 'c\n' }
   const logs = stub($, on, 'C:/data', files)
   await start($)
   await start($)
-  expect(files['C:/data/dispatches.jsonl']).toBe('a\nb\nc\n')
+  expect(files['C:/data/dispatches.jsonl']).toBe('c\n')
+  expect(files['C:/data/dispatches-legacy.jsonl']).toBe('a\nb\n')
   expect(Object.keys(files).some((k) => k.startsWith('C:/cfg/model-routing'))).toBe(false)
   expect(logs.length).toBe(1)
-  expect(logs[0].text).toMatch(/merged into C:\/data\/dispatches\.jsonl/)
 })
 
 test('a linked legacy dir: only the link is removed and the notice says so', async ($, on) => {
   const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\n', 'C:/cfg/model-routing/unrelated.txt': 'keep' }
   const logs = stub($, on, 'C:/data', files, ['C:/cfg/model-routing'])
   await start($)
-  expect(files['C:/data/dispatches.jsonl']).toBe('a\n')
+  expect(files['C:/data/dispatches-legacy.jsonl']).toBe('a\n')
   expect(files['C:/cfg/model-routing/unrelated.txt']).toBe('keep')
   expect(logs[0].text).toMatch(/was a link: only the link was removed/)
 })
