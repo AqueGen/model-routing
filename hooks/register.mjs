@@ -1,6 +1,7 @@
 import { tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
 import { BARE, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
+import { migrateLegacy } from './lib/migrate.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
@@ -75,6 +76,28 @@ export function register(on, options = {}) {
       refresh($)
     }
     return r
+  })
+
+  on('session.start', async ($, e, next) => {
+    try {
+      const dataDir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+      if (dataDir) {
+        const fs = {
+          exists: (p) => $.fs.exists(p),
+          list: (p) => $.fs.list(p),
+          copy: (a, b) => $.fs.copy(a, b),
+          rename: (a, b) => $.fs.rename(a, b),
+          remove: (p) => $.fs.remove(p),
+        }
+        const r = await migrateLegacy({ legacyDir: `${await claudeDir($)}/model-routing`, dataDir, fs })
+        if (r.moved || r.removed) {
+          $.ui.log(`model-routing: old state moved to ${dataDir} (dispatch log: ${dataDir}/dispatches.jsonl). The old "mode" setting is replaced by requireOpusReason in /config.`)
+        }
+      }
+    } catch (err) {
+      try { $.ui.log(`model-routing migration failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
+    }
+    return next(e)
   })
 
   on('session.end', async ($, e, next) => {
