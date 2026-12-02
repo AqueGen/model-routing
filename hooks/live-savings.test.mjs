@@ -84,10 +84,9 @@ test('an above-session subagent is counted with its measured extra cost', () => 
 })
 
 test('extra accumulates per response of the same agent', () => {
-  let l = addSubagentStep(emptyLedger(), 'a1', opusStep, SONNET, 'model-routing:reviewer')
+  let l = addSubagentStep(emptyLedger(), 'a1', opusStep, SONNET)
   l = addSubagentStep(l, 'a1', opusStep, SONNET)
   assert.ok(near(l.over.a1.extra, 2 * (costOf(OPUS, volumeOf(opusStep)) - costOf(SONNET, volumeOf(opusStep)))))
-  assert.equal(l.over.a1.type, 'model-routing:reviewer')
 })
 
 test('no above-session text when the parent is the highest tier used', () => {

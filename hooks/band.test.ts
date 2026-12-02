@@ -55,20 +55,12 @@ test('the band stays empty until a subagent answers, then names models and both 
 
 const USAGE = { input_tokens: 20000, output_tokens: 2000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: 'claude-opus-5-5' }
 
-const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/')
-
-async function bandRow($: any, on: any, files: Record<string, string>, env: Record<string, string> = { CLAUDE_CONFIG_DIR: 'C:/cfg' }, readFails = false) {
+async function bandRow($: any, on: any) {
   on('turn.step', async function* (_$: any, e: any) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: USAGE }
   })
   on('session.end', async (_$: any, e: any) => ({ sessionId: e.sessionId }))
   on('session.model', async () => ({ value: 'claude-sonnet-5-5' }) as any)
-  on('env.get', async (_$: any, e: any) => ({ value: env[e.name] }) as any)
-  on('fs.exists', async (_$: any, e: any) => ({ value: slashed(e.path) in files }) as any)
-  on('fs.read', async (_$: any, e: any) => {
-    if (readFails) throw new Error('unreadable')
-    return { value: files[slashed(e.path)] } as any
-  })
   await $.session.end({ reason: 'clear', sessionId: 's', resume: undefined })
   const s = $.turn.step({ turnId: 't', index: 0, messageCount: 1, model: 'claude-sonnet-5-5', agentId: 'a1' })
   for await (const _ of s) { /* drain */ }
@@ -79,7 +71,7 @@ async function bandRow($: any, on: any, files: Record<string, string>, env: Reco
 }
 
 test('a subagent above the session model is named in the band', async ($, on) => {
-  const text = await bandRow($, on, {})
+  const text = await bandRow($, on)
   expect(text).toMatch(/above session: 1 opus \(\+\$[\d.<]+\)$/)
 })
 

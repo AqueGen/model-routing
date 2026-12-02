@@ -18,7 +18,7 @@ export function volumeOf(u) {
 export const emptyLedger = () => ({ agents: {}, actual: 0, compared: 0, atParent: 0, uncompared: false, over: {} })
 
 // `parentModel` is the main thread's model when the response arrived, so a later /model does not reprice history.
-export function addSubagentStep(ledger, agentId, usage, parentModel, agentType = null) {
+export function addSubagentStep(ledger, agentId, usage, parentModel) {
   const id = agentId ?? '?'
   const model = usage?.model ?? null
   const agents = { ...ledger.agents, [id]: model }
@@ -29,7 +29,7 @@ export function addSubagentStep(ledger, agentId, usage, parentModel, agentType =
   if (parent === null) return { ...ledger, agents, actual: ledger.actual + ran, uncompared: true }
   const prev = ledger.over?.[id]
   const over = isAboveSession(model, parentModel)
-    ? { ...ledger.over, [id]: { model, type: agentType ?? prev?.type ?? null, extra: (prev?.extra ?? 0) + ran - parent } }
+    ? { ...ledger.over, [id]: { model, extra: (prev?.extra ?? 0) + ran - parent } }
     : ledger.over
   return { ...ledger, agents, over, actual: ledger.actual + ran, compared: ledger.compared + ran, atParent: ledger.atParent + parent }
 }
