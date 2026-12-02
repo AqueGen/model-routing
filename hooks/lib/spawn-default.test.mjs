@@ -32,6 +32,14 @@ test('user agents', () => {
   assert.equal(run({ subagentType: 'ui-reviewer', userPins: { 'ui-reviewer': {} } }), 'sonnet')
 })
 
+test('built-ins with their own model and unknown agents are left alone', () => {
+  assert.equal(run({ subagentType: 'claude-code-guide' }), null)
+  assert.equal(run({ subagentType: 'web-fetch' }), null)
+  assert.equal(run({ subagentType: 'statusline-setup' }), null)
+  assert.equal(run({ subagentType: 'pre-push-reviewer' }), null)
+  assert.equal(run({ subagentType: 'Plan' }), 'sonnet')
+})
+
 test('plugin agents are pinned', () => {
   assert.equal(run({ subagentType: 'model-routing:scout' }), null)
   assert.equal(run({ subagentType: 'other-plugin:helper' }), null)

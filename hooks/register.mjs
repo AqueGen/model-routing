@@ -106,9 +106,8 @@ function limitsText(config) {
 async function logSpawn($, entry) {
   const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
   if (!dir) return
-  const file = `${dir.replaceAll('\\', '/')}/spawns.jsonl`
-  const prev = (await $.fs.exists(file)) ? await $.fs.read(file) : ''
-  await $.fs.write(file, `${prev}${JSON.stringify(entry)}\n`)
+  const id = String(entry.tool_use_id).replace(/[^A-Za-z0-9_-]/g, '_')
+  await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts }))
 }
 
 export function register(on, options = {}) {

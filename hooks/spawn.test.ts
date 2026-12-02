@@ -16,9 +16,7 @@ test('a bare spawn under opus runs on sonnet and is logged', async ($, on) => {
   const files: Record<string, string> = {}
   const r = await spawn($, on, {}, files)
   expect(r.model).toBe('sonnet')
-  const lines = files[`${DATA}/spawns.jsonl`].trim().split('\n')
-  expect(lines.length).toBe(1)
-  expect(JSON.parse(lines[0]).tool_use_id).toBe('tu1')
+  expect(JSON.parse(files[`${DATA}/spawns/tu1.json`]).model).toBe('sonnet')
 })
 
 test('requireOpusReason denies an untagged opus spawn', { options: { requireOpusReason: true } }, async ($, on) => {

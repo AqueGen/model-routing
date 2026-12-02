@@ -1,8 +1,11 @@
 import { tierOf } from './tiers.mjs'
 
+const BARE = ['general-purpose', 'Explore', 'claude', 'Plan']
+
 export function isUnpinned({ subagentType, userPins = {} }) {
-  if (subagentType.includes(':')) return false
-  return !userPins[subagentType]?.model
+  if (BARE.includes(subagentType)) return true
+  const pin = userPins[subagentType]
+  return !!pin && (!pin.model || pin.inherit === true)
 }
 
 // Never raises a model: null unless the parent sits strictly above the default.
