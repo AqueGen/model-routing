@@ -17,15 +17,8 @@ const TIERS_FILE = join(LIB_DIR, "tiers.mjs");
 
 function run(args, configDir, stdin, extraEnv, cwd) {
   return execFileSync(process.execPath, [SCRIPT, ...args].filter(Boolean), {
-    // CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE and
-    // CLAUDE_CODE_EFFORT_LEVEL are blanked by default so a developer's own
-    // overrides cannot leak into the hermetic tests; set any via extraEnv.
+    // The subagent env vars are blanked so a developer's own overrides cannot leak into the tests.
     env: { ...process.env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_PLUGIN_DATA: join(configDir, "plugin-data"), CLAUDE_CODE_SUBAGENT_MODEL: "", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "", ...(extraEnv ?? {}) },
-    // Default the working directory to the temp config dir, never the directory
-    // the suite happens to run from: the hook reads <cwd>/.claude/settings*.json
-    // for the session effort, so an ambient cwd would let a real settings file
-    // two levels up decide a test outcome. Tests that need a specific project
-    // cascade pass their own cwd.
     cwd: cwd ?? configDir,
     input: stdin ?? "",
     encoding: "utf-8",
@@ -1350,7 +1343,7 @@ test("no spawn record, bare general-purpose on an opus session: fallback advice 
   const r = hook();
   try {
     assert.equal(r.log[0].ran, undefined);
-    assert.match(JSON.parse(r.out).systemMessage, /^model-routing: a bare general-purpose dispatch runs on opus-5-5\. Pass model "sonnet" for ordinary work, or "opus" when the task needs that reasoning\.$/);
+    assert.match(JSON.parse(r.out).systemMessage, /^model-routing: a general-purpose dispatch with no model runs on opus-5-5\. Pass model "sonnet" for ordinary work, or "opus" when the task needs that reasoning\.$/);
   } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
@@ -1366,4 +1359,45 @@ test("spawn records older than 24h are pruned on the next hook run, fresh ones s
   try {
     assert.deepEqual(readdirSync(join(r.data, "spawns")), ["fresh.json"]);
   } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("a logged ran drives stats and report: sonnet under opus is down, opus under sonnet is up", () => {
+  const cfg = freshConfigDir();
+  const base = { ts: Date.now(), agent: "general-purpose", model: null };
+  writeLog(cfg, [{ ...base, session: "claude-opus-5-5", ran: "claude-sonnet-5-5" }]);
+  try {
+    assert.match(run(["stats"], cfg), /^routed-down: 1 today · 1 7d$/);
+    assert.match(run(["report"], cfg), /1 of 1 dispatches \(100%\) ran on a lower tier[\s\S]*Ran cheaper[\s\S]*1  general-purpose/);
+    writeLog(cfg, [{ ...base, session: "claude-sonnet-5-5", ran: "claude-opus-5-5" }]);
+    assert.match(run(["stats"], cfg), /^routed-down: 0 today · 0 7d$/);
+    const out = run(["report"], cfg);
+    assert.match(out, /1 ran ABOVE the session tier/);
+    assert.match(out, /Ran ABOVE the session tier:\n\s+1  general-purpose/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("fallback advice: Explore on fable reads opus and suggests haiku; claude suggests sonnet", () => {
+  for (const [agent, session, runs, target] of [["Explore", "claude-fable-5-2", "opus", "haiku"], ["claude", "claude-opus-5-5", "opus-5-5", "sonnet"]]) {
+    const r = hook({ agent, session });
+    try {
+      const msg = JSON.parse(r.out).systemMessage;
+      assert.ok(msg.includes(`runs on ${runs}`), msg);
+      assert.ok(msg.includes(`Pass model "${target}"`), msg);
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("fallback advice reaches a user agent with model: inherit, not one with a pin", () => {
+  for (const [fm, expectAdvice] of [["model: inherit", true], ["model: haiku", false]]) {
+    const cfg = freshConfigDir();
+    mkdirSync(join(cfg, "agents"));
+    writeFileSync(join(cfg, "agents", "mine.md"), `---\nname: mine\n${fm}\n---\nbody\n`);
+    const transcript = join(cfg, "s.jsonl");
+    writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+    try {
+      const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "mine" }, transcript_path: transcript }));
+      if (expectAdvice) assert.match(JSON.parse(out).systemMessage, /a mine dispatch with no model runs on opus-5-5\. Pass model "sonnet"/);
+      else assert.equal(out, "");
+    } finally { rmSync(cfg, { recursive: true, force: true }); }
+  }
 });

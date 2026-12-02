@@ -186,10 +186,10 @@ if (process.argv[2] === "stats" || process.argv[2] === "report") {
     `Model routing report - ${winLabel}${versionSuffix}`,
     "",
     `${down.length} of ${comparable}${unknownCount ? " comparable" : ""} dispatches (${pct}%) ran on a lower tier than the session${unknownCount ? ` - ${unknownCount} not tier-comparable excluded` : ""}${todayPart ? ` (${todayPart.replace(" · ", "")})` : ""}.`,
-    ...(upCount ? [`${upCount} ran ABOVE the session tier - a pin above the session model, uncapped; pins are ceilings only when the dispatch passes model=<session>.`] : []),
+    ...(upCount ? [`${upCount} ran ABOVE the session tier.`] : []),
     ...section("Ran cheaper (routed down):", groups.down),
     ...section("Ran at the session tier (deliberate top-tier work or inheritance):", groups.top),
-    ...section("Ran ABOVE the session tier (uncapped pin - pass model=<session> to enforce the ceiling):", groups.up),
+    ...section("Ran ABOVE the session tier:", groups.up),
     ...section("Not tier-comparable (unrecognized model or unknown session family - extend TIER_PATTERNS):", groups.unknown),
     "",
     "By session model:",
@@ -555,7 +555,7 @@ try {
     if (target) {
       const inherited = agent === "Explore" ? exploreModel(session) : session;
       const alias = inherited.match(/fable|opus|sonnet|haiku/)?.[0];
-      advice = `model-routing: a bare ${agent} dispatch runs on ${shortModel(inherited)}. Pass model "${target}" for ordinary work${alias ? `, or "${alias}" when the task needs that reasoning` : ""}.`;
+      advice = `model-routing: a ${agent} dispatch with no model runs on ${shortModel(inherited)}. Pass model "${target}" for ordinary work${alias ? `, or "${alias}" when the task needs that reasoning` : ""}.`;
     }
   }
   const text = [
