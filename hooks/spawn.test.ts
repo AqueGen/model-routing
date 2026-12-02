@@ -55,7 +55,7 @@ test('a failing agents walk does not break the dispatch', async ($, on) => {
   expect(r.model).toBe('claude-opus-5-5')
 })
 
-for (const [name, env] of [['HOME', { HOME: 'C:/home' }], ['USERPROFILE', { USERPROFILE: 'C:\home' }]] as const) {
+for (const [name, env] of [['HOME', { HOME: 'C:/home' }], ['USERPROFILE', { USERPROFILE: 'C:\\home' }]] as const) {
   test(`with CLAUDE_CONFIG_DIR unset the agents dir comes from ${name}`, async ($, on) => {
     const files = { 'C:/home/.claude/agents/ui.md': ['---', 'name: ui', 'model: inherit', '---', 'body'].join(String.fromCharCode(10)) }
     const list = (p: string) => (p === 'C:/home/.claude/agents' ? [{ name: 'ui.md', kind: 'file', size: 1 }] : [])

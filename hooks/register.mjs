@@ -71,7 +71,7 @@ export function register(on, options = {}) {
     if (e.agentId && r?.usage) {
       let parent = sessionModel
       if (!parent) { try { parent = await $.session.model() } catch {} }
-      ledger = addSubagentStep(ledger, e.agentId, r.usage, parent, null)
+      ledger = addSubagentStep(ledger, e.agentId, r.usage, parent)
       refresh($)
     }
     return r
