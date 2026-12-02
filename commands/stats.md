@@ -33,8 +33,7 @@ knows what was asked for. Both sides stamp the session at dispatch time:
 the token side matches each agent back to the assistant message that
 dispatched it.
 
-So when a dispatch-side warning names an agent - a tier leak, or a dispatch
-below its pin - carry its volume from the "By agent" block into the
+So when a dispatch-side warning names an agent - a tier leak - carry its volume from the "By agent" block into the
 sentence. When that volume is not there, say the count could not be
 reconciled with measured volume and name the likely reason: most often an
 agent from another plugin or a project's .claude/agents pinning a model

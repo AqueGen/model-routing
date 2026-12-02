@@ -30,7 +30,7 @@ Notes on the table:
 
 ## Automatic default
 
-A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a user agent with no model pin, runs on sonnet (Explore: haiku) when the session model is strictly higher. This happens by itself, so do not pass `model` just to get it. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier.
+A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a user agent with no model pin (or `model: inherit`), runs on sonnet (Explore: haiku) when the session model is strictly above that target. This happens by itself, so do not pass `model` just to get it. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier.
 
 ## When to go up
 
@@ -41,7 +41,7 @@ A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a use
 
 ## Effort
 
-Pinned agents run their pin. For an unpinned agent the Agent call takes an `effort` param, otherwise it inherits the session level. `model=opus` alone changes the model, not the effort.
+The Agent call takes an `effort` param on any non-fork dispatch, pinned or not, and it is the lever for a retry. Without it a pinned agent runs its pin and an unpinned one inherits the session level; for unpinned agents use the levels below as the target. `model=opus` alone changes the model, not the effort.
 
 - low: mechanical or well-scoped work (exploration, renames, test runs).
 - medium: normal implementation where the approach is clear.
