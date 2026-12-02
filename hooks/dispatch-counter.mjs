@@ -63,7 +63,6 @@ const AGENT_PINS = {
   "model-routing:surveyor": "haiku",
   "model-routing:test-runner": "haiku",
   "model-routing:e2e-runner": "sonnet",
-  "model-routing:verifier": "haiku",
   "model-routing:implementer": "sonnet",
   "model-routing:reviewer": "opus",
   "model-routing:task-reviewer": "sonnet",

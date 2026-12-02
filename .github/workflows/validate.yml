@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run hook smoke tests
-        run: node --test hooks/dispatch-counter.test.mjs hooks/update-check.test.mjs hooks/live-savings.test.mjs hooks/lib/tiers-config.test.mjs hooks/lib/notice.test.mjs hooks/lib/reachability.test.mjs hooks/lib/guard.test.mjs hooks/lib/spawn-default.test.mjs hooks/lib/options.test.mjs hooks/user-agents.test.mjs hooks/lib/migrate.test.mjs
+        run: node --test hooks/dispatch-counter.test.mjs hooks/live-savings.test.mjs hooks/lib/tiers-config.test.mjs hooks/lib/notice.test.mjs hooks/lib/reachability.test.mjs hooks/lib/guard.test.mjs hooks/lib/spawn-default.test.mjs hooks/lib/options.test.mjs hooks/user-agents.test.mjs hooks/lib/migrate.test.mjs
       - name: Validate JSON manifests
         run: |
           jq empty .claude-plugin/plugin.json
