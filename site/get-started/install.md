@@ -22,8 +22,7 @@ For local development: clone the repo and
 - Claude Code with plugin support (agents, skills, hooks).
 - The cost line above the prompt is a Claude Code mod: it appears after the session's first subagent and was tested on Claude Code 2.1.330. Mods need 2.1.287 or later; on a version without them everything else works and the line is simply absent. Dollars are Claude API list prices, as in the dispatch report.
 - `node` 18+ on PATH - used only by the dispatch counter and
-  `/model-routing:stats`. The routing itself (skill, agents, session
-  anchor) works without node; if node is missing you lose stats, nothing
+  `/model-routing:stats`. The routing itself (skill, agents) works without node; if node is missing you lose stats, nothing
   else, and the stats command says so instead of printing nothing.
 - The tier ladder recognizes the current Claude families
   (fable/opus/sonnet/haiku). A future model family shows up in stats as
@@ -35,7 +34,7 @@ For local development: clone the repo and
 - Continuing a stuck agent uses `SendMessage` when the harness provides
   it; where it is absent the skill falls back to re-dispatching with the
   packaged state. Neither path is a hard requirement.
-- What "read-only" means here: scout, reviewer, task-reviewer, verifier and test-runner
+- What "read-only" means here: scout, reviewer, task-reviewer and test-runner
   block the file-edit tools (`Edit`, `Write`, `NotebookEdit`) at the tool
   level via `disallowedTools`. `Bash` (needed to run tests and inspect
   repos) and MCP tools remain available and could in principle mutate
@@ -46,4 +45,4 @@ For local development: clone the repo and
 
 ## Turn it off or remove
 
-The `enabledPlugins` entry in `~/.claude/settings.json` named above, or the `/plugin` menu, is where the plugin is toggled. The dispatch log at `<config>/model-routing/dispatches.jsonl` can be deleted any time to reset the stats; a missing file just means zero.
+The `enabledPlugins` entry in `~/.claude/settings.json` named above, or the `/plugin` menu, is where the plugin is toggled. The dispatch log at `${CLAUDE_PLUGIN_DATA}/dispatches.jsonl` (`~/.claude/plugins/data/<id>/`) can be deleted any time to reset the stats; a missing file just means zero. Uninstalling the plugin deletes the log too; `claude plugin uninstall --keep-data` keeps it.

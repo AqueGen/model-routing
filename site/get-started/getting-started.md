@@ -42,11 +42,10 @@ Works with any plan-driven process (superpowers or similar):
 ## "I don't want the expensive model"
 
 Switch the session down: `/model opus` or `/model opusplan`. Tiers are
-relative - "strongest" simply means your session model. Agent pins are
-ceilings, not floors: when a pin sits above your session model, the
-routing rules instruct Claude to cap the dispatch at the session model
-(Agent `model` param) - on a `sonnet` session, `implementer` and
-`reviewer` run on sonnet. Honesty note: the cap is a routing rule, not a
-harness guarantee - a bare dispatch runs the frontmatter pin as-is. The
-dispatch report has a dedicated "Ran ABOVE the session tier" section, so
-a missed cap shows up as a number instead of hiding.
+relative - "strongest" simply means your session model. A pinned agent runs
+its pin on any session model: on a `sonnet` session, `reviewer` still runs
+on opus unless the call passes `model` (or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`
+is set). Pass `model=sonnet` when you want it cheaper, or pick an agent pinned
+for the tier you need. The dispatch report has a dedicated "Ran ABOVE the
+session tier" section, so a pin above your session shows up as a number
+instead of hiding.

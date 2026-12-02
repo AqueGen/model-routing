@@ -31,9 +31,8 @@ Research backing: task-type routing beats complexity-score routing
 sonnet-vs-opus tier gap on benchmarks such as
 [SWE-bench Verified](https://www.swebench.com) is what makes sonnet
 the implementation default with opus reserved for the margin cases; the
-dispatch report's tier-leak count is descriptive, not a verdict - it says
-how many bare dispatches could have inherited a strong session model, and
-leaves the judgment call to the reader. Benchmark numbers are a
+dispatch report's "Ran ABOVE the session tier" section is descriptive, not a verdict - it
+says what ran above the session model and leaves the judgment call to the reader. Benchmark numbers are a
 snapshot (last reviewed July 2026, at the
 [Opus 5 launch](https://www.anthropic.com/news/claude-opus-5)) and shift
 with every release; the principle - a small tier gap on ordinary work, a
@@ -72,7 +71,7 @@ Fable, Opus 5.5, Sonnet 5.5 and Haiku 5.5 ship safety classifiers that can decli
 
 ## A pin states what a role needs
 
-A pin states how much reasoning a role needs, so `reviewer` dispatched with `model=haiku` is a weaker review rather than a cheaper one. Nothing enforces this: pick the agent pinned for the tier you need instead of overriding a role agent downward. A pinned agent runs its pin on any session model; it is not capped by the session. The automatic default for bare dispatches of unpinned agents (sonnet, Explore on haiku, only when the session model is strictly higher, never raising a model) covers the case where nothing was chosen at all. It is skipped when the call passes `model` or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set.
+A pin states how much reasoning a role needs, so `reviewer` dispatched with `model=haiku` is a weaker review rather than a cheaper one. Nothing enforces this: pick the agent pinned for the tier you need instead of overriding a role agent downward. A pinned agent runs its pin on any session model, unless the call passes `model` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set; it is not capped by the session. The automatic default for bare dispatches of unpinned agents (sonnet, Explore on haiku, only when the session model is strictly higher, never raising a model) covers the case where nothing was chosen at all. It is skipped when the call passes `model` or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set.
 
 ## Advise before the work
 

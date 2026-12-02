@@ -24,7 +24,6 @@ model-routing picks the agent, model and effort for each subagent dispatch that 
 | `reviewer` | <TierMark tier="opus" /> | high | Final, whole-branch, high-risk and pre-PR review |
 | `task-reviewer` | <TierMark tier="sonnet" /> | high | Per-task reviews inside a plan loop (Superpowers SDD) |
 | `test-runner` | <TierMark tier="haiku" /> | low | Run tests, builds and linters, report failures compactly |
-| `verifier` | <TierMark tier="haiku" /> | medium | Gate on another agent's diff: does it match the task |
 | `e2e-runner` | <TierMark tier="sonnet" /> | medium | Playwright and E2E scenarios, failure interpretation |
 
 </div>
