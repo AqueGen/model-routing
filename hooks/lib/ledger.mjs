@@ -1,4 +1,3 @@
-import { DEFAULT_CONFIG, isExempt } from './config-core.mjs'
 import { costOf, isPriced, LONG_PROMPT, volOf } from './prices.mjs'
 import { isAboveSession } from './tiers.mjs'
 
@@ -49,18 +48,15 @@ const mixOf = (models) => {
   return Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([f, n]) => `${n} ${f}`).join(', ')
 }
 
-function aboveSessionText(ledger, { config, configRead }) {
-  if (config.aboveSession === 'off') return ''
-  const rows = Object.values(ledger.over ?? {}).filter((o) => !isExempt(config, o.type))
+function aboveSessionText(ledger) {
+  const rows = Object.values(ledger.over ?? {})
   if (!rows.length) return ''
-  const head = `, above session: ${mixOf(rows.map((o) => o.model))}`
-  if (config.exempt.length && rows.some((o) => o.type == null)) return `${head} (exempt not applied)`
   const total = rows.reduce((s, o) => s + o.extra, 0)
-  return `${head} (${total < 0 ? '-' + usd(-total) : '+' + usd(total)})${configRead ? '' : ' (config not read)'}`
+  return `, above session: ${mixOf(rows.map((o) => o.model))} (${total < 0 ? '-' + usd(-total) : '+' + usd(total)})`
 }
 
 // null until the first subagent: the band then draws nothing.
-export function bandText(ledger, opts = {}) {
+export function bandText(ledger) {
   const models = Object.values(ledger.agents)
   if (!models.length) return null
   const mix = mixOf(models)
@@ -71,6 +67,6 @@ export function bandText(ledger, opts = {}) {
   if (ledger.uncompared) money = `API ${usd(ledger.actual)}`
   else if (Math.abs(ledger.atParent - ledger.compared) < 1e-9) money = `API ${usd(ledger.actual)}, same as parent`
   else money = `API ${usd(ledger.actual)} vs ${usd(ledger.atParent)} at parent`
-  const over = aboveSessionText(ledger, { config: DEFAULT_CONFIG, configRead: true, ...opts })
+  const over = aboveSessionText(ledger)
   return `model-routing: ${mix} - ${money}${tail}${over}`
 }
