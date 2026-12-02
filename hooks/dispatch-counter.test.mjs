@@ -1391,6 +1391,21 @@ test("no spawn record: a haiku-pinned project general-purpose gets no advice, no
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
+test("no spawn record: the walk up from cwd skips the config dir, so an inherit user agent still gets advice", () => {
+  const home = freshConfigDir();
+  const cfg = join(home, ".claude");
+  const work = join(home, "work");
+  mkdirSync(join(cfg, "agents"), { recursive: true });
+  mkdirSync(work);
+  writeFileSync(join(cfg, "agents", "helper.md"), "---\nname: helper\nmodel: inherit\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "helper" }, transcript_path: transcript, cwd: work }), undefined, work);
+    assert.match(out, /a helper dispatch with no model/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test("stats and report count the legacy log ahead of the current one", () => {
   const cfg = freshConfigDir();
   const base = { agent: "general-purpose", model: null, session: "claude-opus-5-5", ran: "claude-sonnet-5-5" };

@@ -85,8 +85,10 @@ const builtinModel = (e) => e.agent === "Explore" ? exploreModel(e.session) : e.
 const envDecides = (e) => Boolean(e.env) && !BUILTIN_AGENTS.has(e.agent) && !userPin(e.agent)?.inherit;
 
 function projectDefines(cwd, agent) {
+  const userDir = resolve(configDir());
   for (let d = resolve(cwd); ; d = dirname(d)) {
-    if (Object.hasOwn(userAgentPins(join(d, ".claude", "agents")), agent)) return true;
+    const dot = join(d, ".claude");
+    if (resolve(dot) !== userDir && Object.hasOwn(userAgentPins(join(dot, "agents")), agent)) return true;
     if (dirname(d) === d) return false;
   }
 }
