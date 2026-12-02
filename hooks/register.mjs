@@ -26,7 +26,9 @@ async function configFile($) {
 }
 
 async function userPins($, dir, pins = {}) {
-  for (const f of await $.fs.list(dir)) {
+  let entries = []
+  try { entries = await $.fs.list(dir) } catch {}
+  for (const f of entries) {
     if (f.kind === 'dir') await userPins($, `${dir}/${f.name}`, pins)
     else if (f.kind === 'file' && f.name.endsWith('.md')) {
       try {
@@ -103,6 +105,8 @@ function limitsText(config) {
   return parts
 }
 
+const BUILTIN = ['general-purpose', 'Explore', 'claude', 'Plan']
+
 async function logSpawn($, entry) {
   const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
   if (!dir) return
@@ -114,17 +118,23 @@ export function register(on, options = {}) {
   on('agent.spawn', async ($, e, next) => {
     let input = e
     try {
-      const dir = `${await claudeDir($)}/agents`
-      const pins = (await $.fs.exists(dir)) ? await userPins($, dir) : {}
+      let pins = {}
+      if (!BUILTIN.includes(e.subagentType) && !e.subagentType.includes(':')) {
+        const dir = `${await claudeDir($)}/agents`
+        if (await $.fs.exists(dir)) pins = await userPins($, dir)
+      }
       if (options.requireOpusReason === true) {
         const unpinned = isUnpinned({ subagentType: e.subagentType, provider: e.provider, userPins: pins })
         const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
         const deny = tagDecision({ agent: e.subagentType, model: e.model, text, unpinned })
         if (deny) return { deny }
-      } else {
-        const model = defaultModelFor({ ...e, userPins: pins, env: await $.process.hookEnv() })
-        if (model) input = { ...e, model }
       }
+      const env = {
+        CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
+        CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
+      }
+      const model = defaultModelFor({ ...e, userPins: pins, env })
+      if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
     try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now() }) } catch {}
