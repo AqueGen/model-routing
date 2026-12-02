@@ -18,10 +18,12 @@ test('sonnet is never gated', () => assert.equal(gp('x', 'sonnet'), null))
 test('implementer is gated, qualified match only', () => {
   assert.equal(typeof tagDecision({ agent: 'model-routing:implementer', model: 'fable', text: 'x', unpinned: false }), 'string')
   assert.equal(tagDecision({ agent: 'other:implementer', model: 'opus', text: 'x', unpinned: false }), null)
+  assert.equal(tagDecision({ agent: 'implementer', model: 'opus', text: 'x', unpinned: false }), null)
 })
 
 test('reviewer needs [final]', () => {
   assert.match(tagDecision({ agent: 'model-routing:reviewer', text: 'review' }), /\[final\]/)
   assert.equal(tagDecision({ agent: 'model-routing:reviewer', text: 'review [final]' }), null)
   assert.equal(tagDecision({ agent: 'other:reviewer', text: 'review' }), null)
+  assert.equal(tagDecision({ agent: 'reviewer', text: 'review' }), null)
 })
