@@ -41,6 +41,7 @@ async function logSpawn($, entry) {
 
 export function register(on, options = {}) {
   on('agent.spawn', async ($, e, next) => {
+    if (e.resume) return next(e)
     let input = e
     try {
       let pins = {}

@@ -25,6 +25,13 @@ test('requireOpusReason denies an untagged opus spawn', { options: { requireOpus
   expect(r.deny).toMatch(/needs a stated reason/)
 })
 
+test('a resumed reviewer is left alone: no deny, no spawn record', { options: { requireOpusReason: true } }, async ($, on) => {
+  const files: Record<string, string> = {}
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', model: 'opus', resume: true }, files)
+  expect(r.deny).toBeUndefined()
+  expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
+})
+
 test('with the switch off the opus spawn passes', async ($, on) => {
   const r = await spawn($, on, { model: 'opus' }, {})
   expect(r.model).toBe('opus')
