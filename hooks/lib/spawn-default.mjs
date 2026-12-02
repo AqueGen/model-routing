@@ -1,6 +1,6 @@
 import { tierOf } from './tiers.mjs'
 
-const BARE = ['general-purpose', 'Explore', 'claude', 'Plan']
+export const BARE = ['general-purpose', 'Explore', 'claude', 'Plan']
 
 export function isUnpinned({ subagentType, userPins = {} }) {
   if (BARE.includes(subagentType)) return true

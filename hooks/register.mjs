@@ -1,7 +1,7 @@
 import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
 import { tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
-import { defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
+import { BARE, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 const MINUTE = 60_000
@@ -105,8 +105,6 @@ function limitsText(config) {
   return parts
 }
 
-const BUILTIN = ['general-purpose', 'Explore', 'claude', 'Plan']
-
 async function logSpawn($, entry) {
   const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
   if (!dir) return
@@ -119,7 +117,7 @@ export function register(on, options = {}) {
     let input = e
     try {
       let pins = {}
-      if (!BUILTIN.includes(e.subagentType) && !e.subagentType.includes(':')) {
+      if (!BARE.includes(e.subagentType) && !e.subagentType.includes(':')) {
         const dir = `${await claudeDir($)}/agents`
         if (await $.fs.exists(dir)) pins = await userPins($, dir)
       }
