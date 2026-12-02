@@ -1,4 +1,7 @@
 import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
+import { tagDecision } from './lib/guard.mjs'
+import { parseAgentPin } from './lib/agent-pin.mjs'
+import { defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 const MINUTE = 60_000
@@ -10,12 +13,29 @@ let live = null
 let timers = []
 const stats = { claude5h: null, claudeWeek: null }
 
-async function configFile($) {
+async function claudeDir($) {
   const own = (await $.env.get('CLAUDE_CONFIG_DIR'))?.trim()
   const home = own ? null : (await $.env.get('USERPROFILE'))?.trim() || (await $.env.get('HOME'))?.trim()
   if (!own && !home) throw new Error('no config dir')
   const dir = own || `${home}/.claude`
-  return `${dir.replaceAll('\\', '/').replace(/\/+$/, '')}/model-routing/config.json`
+  return dir.replaceAll('\\', '/').replace(/\/+$/, '')
+}
+
+async function configFile($) {
+  return `${await claudeDir($)}/model-routing/config.json`
+}
+
+async function userPins($, dir, pins = {}) {
+  for (const f of await $.fs.list(dir)) {
+    if (f.kind === 'dir') await userPins($, `${dir}/${f.name}`, pins)
+    else if (f.kind === 'file' && f.name.endsWith('.md')) {
+      try {
+        const p = parseAgentPin(await $.fs.read(`${dir}/${f.name}`))
+        if (p) pins[p[0]] = p[1]
+      } catch {}
+    }
+  }
+  return pins
 }
 
 async function readSettings($) {
@@ -83,7 +103,35 @@ function limitsText(config) {
   return parts
 }
 
-export function register(on) {
+async function logSpawn($, entry) {
+  const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
+  if (!dir) return
+  const file = `${dir.replaceAll('\\', '/')}/spawns.jsonl`
+  const prev = (await $.fs.exists(file)) ? await $.fs.read(file) : ''
+  await $.fs.write(file, `${prev}${JSON.stringify(entry)}\n`)
+}
+
+export function register(on, options = {}) {
+  on('agent.spawn', async ($, e, next) => {
+    let input = e
+    try {
+      const dir = `${await claudeDir($)}/agents`
+      const pins = (await $.fs.exists(dir)) ? await userPins($, dir) : {}
+      if (options.requireOpusReason === true) {
+        const unpinned = isUnpinned({ subagentType: e.subagentType, provider: e.provider, userPins: pins })
+        const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
+        const deny = tagDecision({ agent: e.subagentType, model: e.model, text, unpinned })
+        if (deny) return { deny }
+      } else {
+        const model = defaultModelFor({ ...e, userPins: pins, env: await $.process.hookEnv() })
+        if (model) input = { ...e, model }
+      }
+    } catch { input = e }
+    const result = await next(input)
+    try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now() }) } catch {}
+    return result
+  })
+
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     if (e.isInteractive === false) return result

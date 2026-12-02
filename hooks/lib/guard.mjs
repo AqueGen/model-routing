@@ -8,7 +8,7 @@ const isPlugin = (agent, name) => agent === `model-routing:${name}`
 export function tagDecision({ agent, model = '', text, unpinned }) {
   const m = model.toLowerCase()
   if ((unpinned || isPlugin(agent, 'implementer')) && /opus|fable/.test(m) && !OPUS_REASON.test(text)) {
-    return `model-routing: ${agent} with model=${m} needs a stated reason: add [opus: asked], [opus: retry],[opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet. ${OFF}`
+    return `model-routing: ${agent} with model=${m} needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet. ${OFF}`
   }
   if (isPlugin(agent, 'reviewer') && !FINAL_REVIEW.test(text)) {
     return `model-routing: ${agent} (opus) is for final branch reviews only - add [final] to the description, or use model-routing:task-reviewer for a per-task review. ${OFF}`
