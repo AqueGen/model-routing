@@ -41,9 +41,17 @@ test('moves log and removes legacy dir', async () => {
 test('existing data log is kept', async () => {
   const d = await setup()
   await fsp.writeFile(`${d.dataDir}/dispatches.jsonl`, 'keep\n')
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: true, dropped: true })
   assert.equal(await fsp.readFile(`${d.dataDir}/dispatches.jsonl`, 'utf8'), 'keep\n')
   assert.equal(existsSync(d.legacyDir), false)
+})
+
+test('a failed rename leaves no temp file and keeps the legacy dir', async () => {
+  const d = await setup()
+  const bad = { ...fs, rename: async () => { throw new Error('EBUSY') } }
+  await assert.rejects(migrateLegacy({ ...d, fs: bad }), /EBUSY/)
+  assert.deepEqual(await fsp.readdir(d.dataDir), [])
+  assert.equal(existsSync(`${d.legacyDir}/dispatches.jsonl`), true)
 })
 
 test('no legacy dir does nothing', async () => {

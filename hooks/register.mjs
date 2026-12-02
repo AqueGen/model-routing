@@ -91,7 +91,8 @@ export function register(on, options = {}) {
         }
         const r = await migrateLegacy({ legacyDir: `${await claudeDir($)}/model-routing`, dataDir, fs })
         if (r.moved || r.removed) {
-          $.ui.log(`model-routing: old state moved to ${dataDir} (dispatch log: ${dataDir}/dispatches.jsonl). The old "mode" setting is replaced by requireOpusReason in /config.`)
+          const what = r.moved ? `dispatch log moved to ${dataDir}/dispatches.jsonl` : r.dropped ? `old dispatch log dropped (${dataDir}/dispatches.jsonl already exists), old settings removed` : 'old settings removed'
+          $.ui.log(`model-routing: ${what}. The old "mode" setting is replaced by requireOpusReason in /config.`)
         }
       }
     } catch (err) {
