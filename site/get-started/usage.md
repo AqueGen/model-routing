@@ -26,4 +26,4 @@ Claude dispatches work. Two rules worth knowing:
 - **Repo policies win.** If your project says "never run integration
   tests", the runner respects it.
 
-Bare dispatches of unpinned agents (`general-purpose`, `Explore` and the like) get sonnet or haiku automatically when the session model is higher, see [Configuration](/guides/configuration). To also require a stated reason for opus dispatches, turn on `requireOpusReason` in `/config`; see [Tag check](/guides/tag-check).
+Bare dispatches of unpinned agents (`general-purpose`, `Explore` and the like) get sonnet or haiku automatically when the session model is higher, see [Configuration](/guides/configuration). To also require a stated reason for opus dispatches, pick a routing mode with the band buttons above the prompt; see [Routing modes](/guides/routing-modes).

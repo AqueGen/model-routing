@@ -15,6 +15,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isExempt, defaultConfig, parseConfig } from "./lib/config-core.mjs";
+import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
@@ -517,7 +519,7 @@ try {
   const dir = process.env.CLAUDE_PLUGIN_DATA?.trim();
   if (!dir) process.exit(0);
   const input = event.tool_input ?? {};
-  const agent = input.subagent_type ?? "general-purpose";
+  let agent = input.subagent_type ?? "general-purpose";
   // The last model in the transcript is the one in effect at dispatch time (survives /model switches and fallbacks).
   const session = event.transcript_path ? lastModelIn(event.transcript_path, 262144) : null;
   const envModel = (process.env.CLAUDE_CODE_SUBAGENT_MODEL ?? "").trim();
@@ -527,7 +529,11 @@ try {
   let ran = null;
   if (event.tool_use_id) {
     const f = join(spawns, `${String(event.tool_use_id).replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
-    try { ran = JSON.parse(readFileSync(f, "utf-8")).model ?? null; } catch {}
+    try {
+      const rec = JSON.parse(readFileSync(f, "utf-8"));
+      ran = rec.model ?? null;
+      if (typeof rec.agent === "string" && rec.agent) agent = rec.agent;
+    } catch {}
     try { unlinkSync(f); } catch {}
   }
   try {
@@ -553,8 +559,11 @@ try {
   const file = dataFile();
   appendFileSync(file, JSON.stringify(entry) + "\n");
 
+  let config = defaultConfig();
+  try { config = parseConfig(readFileSync(join(dataDir(), "config.json"), "utf-8")); } catch {}
   let advice = null;
-  if (!ran) {
+  if (config.bareDispatch === "warn" && !isExempt(config, agent)) {
+    if (!ran) {
     const pins = userAgentPins(join(configDir(), "agents"));
     const target = defaultModelFor({
       subagentType: agent,
@@ -569,9 +578,15 @@ try {
       const alias = inherited.match(/fable|opus|sonnet|haiku/)?.[0];
       advice = `model-routing: a ${agent} dispatch with no model runs on ${shortModel(inherited)}. Pass model "${target}" for ordinary work${alias ? `, or "${alias}" when the task needs that reasoning` : ""}.`;
     }
+    }
+    const inheritedTier = tierOf(agent === "Explore" ? exploreModel(session) : session);
+    if (!advice && ran && inheritedTier != null && tierOf(ran) != null && tierOf(ran) >= inheritedTier) {
+      const bare = bareDispatchAdvice({ input: { ...input, subagent_type: agent }, session, env: envModel, envForce, config });
+      if (bare) advice = bareDispatchText({ ...bare, inherited: ran });
+    }
   }
   const text = [
-    aboveSessionNotice({ agent, ran: effectiveModel(entry), session }),
+    aboveSessionNotice({ agent, ran: effectiveModel(entry), session, config }),
     advice,
   ].filter(Boolean).join(" ");
   if (text) {

@@ -7,7 +7,12 @@ function stub($: any, on: any, data: string, files: Record<string, string>, link
   const logs: any[] = []
   on('fs.stat', async (_$: any, e: any) => ({ value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: links.includes(norm(e.path)) } }) as any)
   on('fs.read', async (_$: any, e: any) => ({ value: files[norm(e.path)] }) as any)
-  on('fs.write', async (_$: any, e: any) => { files[norm(e.path)] = e.text; return { value: undefined } as any })
+  on('fs.write', async (_$: any, e: any) => {
+    const p = norm(e.path)
+    if (e.ifVersion === 0 && p in files) return { value: { isSet: false, version: 1 } } as any
+    files[p] = e.text
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } } as any
+  })
   on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: data } }) as any)
   on('env.get', async (_$: any, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? 'C:/cfg' : undefined }) as any)
@@ -37,7 +42,20 @@ test('session.start moves the legacy log and shows one transcript line', async (
   expect(logs.length).toBe(1)
   expect(logs[0].to).not.toBe('debug')
   expect(logs[0].text).toMatch(/moved to C:\/data\/dispatches-legacy\.jsonl/)
-  expect(logs[0].text).toMatch(/requireOpusReason/)
+  expect(logs[0].text).toMatch(/band buttons/)
+})
+
+test('two starts with an unreadable data config print the kept line once and no moved line the second time', async ($, on) => {
+  const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\n', 'C:/cfg/model-routing/config.json': '{"mode":"strict"}', 'C:/data/config.json': '{"mo' }
+  const logs = stub($, on, 'C:/data', files)
+  await start($)
+  const first = logs.length
+  await start($)
+  expect(logs.length).toBe(first)
+  expect(logs.filter((l) => /was kept/.test(l.text)).length).toBe(1)
+  expect(logs.filter((l) => /moved to/.test(l.text)).length).toBe(1)
+  expect(logs.find((l) => /was kept/.test(l.text)).text).toMatch(/C:\/data\/config\.json is unreadable/)
+  expect(logs.find((l) => /was kept/.test(l.text)).to).not.toBe('debug')
 })
 
 test('an empty CLAUDE_PLUGIN_DATA skips the migration', async ($, on) => {

@@ -6,4 +6,4 @@ To turn it on, run `/plugin`, go to the **Marketplaces** tab, select the marketp
 
 To update by hand, either open the plugin on the **Installed** tab in `/plugin` and select **Update now**, or run `claude plugin update model-routing@model-routing` in your shell. `claude plugin marketplace update model-routing` refreshes only the catalog listing and leaves the installed copy where it is.
 
-The dispatch log and the `requireOpusReason` setting survive an update. Release notes are on the [releases page](https://github.com/AqueGen/model-routing/releases).
+The dispatch log and `config.json` survive an update. Release notes are on the [releases page](https://github.com/AqueGen/model-routing/releases).

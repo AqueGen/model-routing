@@ -1,9 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
 const DATA = 'C:/data'
+let last: any = null
 
 async function spawn($: any, on: any, input: any, files: Record<string, string>, env: Record<string, string> = {}, list?: (path: string) => any) {
-  on('agent.spawn', async (_$: any, e: any) => ({ model: e.model ?? e.parentModel, agentId: 'a1' }) as any)
+  on('agent.spawn', async (_$: any, e: any) => (last = e, { model: e.model ?? e.parentModel, agentId: 'a1' }) as any)
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: DATA } }) as any)
   on('env.get', async (_$: any, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' && !(e.name in env) ? 'C:/cfg' : env[e.name] }) as any)
   on('fs.list', async (_$: any, e: any) => ({ value: list ? list(e.path.split(String.fromCharCode(92)).join('/')) : [] }) as any)
@@ -27,21 +28,51 @@ test('a bare spawn under opus runs on sonnet and is logged', async ($, on) => {
   expect(JSON.parse(files[`${DATA}/spawns/tu1.json`]).model).toBe('sonnet')
 })
 
-test('requireOpusReason denies an untagged opus spawn', { options: { requireOpusReason: true } }, async ($, on) => {
-  const r = await spawn($, on, { model: 'opus' }, {})
+const cfg = (mode: string, extra = ''): Record<string, string> => ({ [`${DATA}/config.json`]: `{"mode":"${mode}"${extra}}` })
+
+test('balanced denies an untagged opus spawn', async ($, on) => {
+  const r = await spawn($, on, { model: 'opus' }, cfg('balanced'))
   expect(r.deny).toMatch(/needs a stated reason/)
+  expect(r.deny).not.toMatch(/\/config/)
 })
 
-test('a resumed reviewer is left alone: no deny, no spawn record', { options: { requireOpusReason: true } }, async ($, on) => {
-  const files: Record<string, string> = {}
+test('quality (default) checks nothing', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus' }, cfg('quality'))).model).toBe('opus')
+})
+
+test('a missing config checks nothing', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus' }, {})).model).toBe('opus')
+})
+
+test('a broken config checks nothing', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: '{nope' })).model).toBe('opus')
+})
+
+test('isOn false turns the check off', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus' }, cfg('strict', ',"isOn":false'))).model).toBe('opus')
+})
+
+test('strict refuses [opus: asked]', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus', description: 'x [opus: asked]' }, cfg('strict'))).deny).toMatch(/strict/)
+})
+
+test('strict accepts [opus: security]', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus', description: 'x [opus: security]' }, cfg('strict'))).model).toBe('opus')
+})
+
+test('economy needs [final] on the reviewer', async ($, on) => {
+  expect((await spawn($, on, { subagentType: 'model-routing:reviewer' }, cfg('economy'))).deny).toMatch(/\[final\]/)
+})
+
+test('economy accepts a [final] reviewer', async ($, on) => {
+  expect((await spawn($, on, { subagentType: 'model-routing:reviewer', description: 'x [final]' }, cfg('economy'))).deny).toBeUndefined()
+})
+
+test('a resumed reviewer is left alone: no deny, no spawn record', async ($, on) => {
+  const files = cfg('strict')
   const r = await spawn($, on, { subagentType: 'model-routing:reviewer', model: 'opus', resume: true }, files)
   expect(r.deny).toBeUndefined()
   expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
-})
-
-test('with the switch off the opus spawn passes', async ($, on) => {
-  const r = await spawn($, on, { model: 'opus' }, {})
-  expect(r.model).toBe('opus')
 })
 
 test('a forced subagent model env leaves the spawn alone', async ($, on) => {
@@ -49,12 +80,12 @@ test('a forced subagent model env leaves the spawn alone', async ($, on) => {
   expect(r.model).toBe('claude-opus-5-5')
 })
 
-test('with the switch on the default still applies and a tagged opus passes', { options: { requireOpusReason: true } }, async ($, on) => {
-  expect((await spawn($, on, {}, {})).model).toBe('sonnet')
+test('in balanced a bare dispatch is refused before the default', async ($, on) => {
+  expect((await spawn($, on, {}, cfg('balanced'))).deny).toMatch(/bare general-purpose dispatch/)
 })
 
-test('with the switch on a tagged opus passes', { options: { requireOpusReason: true } }, async ($, on) => {
-  expect((await spawn($, on, { model: 'opus', description: 'x [opus: asked]' }, {})).model).toBe('opus')
+test('in balanced a tagged opus passes', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus', description: 'x [opus: asked]' }, cfg('balanced'))).model).toBe('opus')
 })
 
 test('a user agent with model: inherit is defaulted via the agents dir', async ($, on) => {
@@ -107,4 +138,70 @@ test('a user agent named like a built-in with a pin is not touched', async ($, o
   const list = (p: string) => (p.endsWith('/agents') ? [{ name: 'gp.md', kind: 'file', size: 1 }] : [])
   const r = await spawn($, on, { subagentType: 'Plan', offers: ['userSettings'] }, files, {}, list)
   expect(r.model).toBe('claude-opus-5-5')
+})
+
+test('redirect rewrites the subagent type, matching by bare name', async ($, on) => {
+  await spawn($, on, { subagentType: 'model-routing:implementer' }, { [`${DATA}/config.json`]: '{"redirect":{"implementer":"other-impl"}}' })
+  expect(last.subagentType).toBe('other-impl')
+})
+
+test('a redirect to the user implementer is checked by bare name', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"mode":"balanced","redirect":{"model-routing:implementer":"implementer"}}' }
+  expect((await spawn($, on, { subagentType: 'model-routing:implementer', model: 'opus', description: 'x' }, files)).deny).toMatch(/needs a stated reason/)
+})
+
+test('bareDispatch deny refuses a model-less general-purpose dispatch before the default', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
+})
+
+test('bareDispatch deny with the agent exempt lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"deny","exempt":["general-purpose"]}' })).model).toBe('sonnet')
+})
+
+test('economy refuses a bare general-purpose dispatch under opus with the 0.20.1 text', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: retry\|security\|money\|migration\|concurrency\] tag/)
+})
+
+test('economy with bareDispatch off lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"off"}' })).model).toBe('sonnet')
+})
+
+test('economy with isOn false lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","isOn":false}' })).model).toBe('sonnet')
+})
+
+test('quality with bareDispatch deny refuses a bare dispatch', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"quality","bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
+})
+
+test('a workflow spawn is never denied, redirected or defaulted', async ($, on) => {
+  const files = cfg('economy', ',"bareDispatch":"deny","redirect":{"general-purpose":"other"}')
+  const r = await spawn($, on, { workflow: true }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('general-purpose')
+  expect(last.model).toBeUndefined()
+  expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
+})
+
+test('balanced denies an untagged general-purpose opus spawn with no prior offer', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus', offers: [] }, cfg('balanced'))).deny).toMatch(/needs a stated reason/)
+})
+
+test('balanced allows an untagged Plan opus spawn', async ($, on) => {
+  expect((await spawn($, on, { subagentType: 'Plan', model: 'opus' }, cfg('balanced'))).model).toBe('opus')
+})
+
+test('the spawn record carries the redirected agent type', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"redirect":{"implementer":"other-impl"}}' }
+  await spawn($, on, { subagentType: 'model-routing:implementer' }, files)
+  expect(JSON.parse(files[`${DATA}/spawns/tu1.json`]).agent).toBe('other-impl')
+})
+
+test('bareDispatch warn lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"warn"}' })).model).toBe('sonnet')
+})
+
+test('fallback agents are named in an opus refusal', async ($, on) => {
+  const r = await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: '{"mode":"balanced","fallback":["a:alt"]}' })
+  expect(r.deny).toMatch(/hand it to: a:alt/i)
 })

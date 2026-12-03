@@ -29,7 +29,7 @@ Installed through `/plugin marketplace add AqueGen/model-routing` and `/plugin i
 ## Capabilities and Constraints
 
 - Bundled agents: scout, surveyor, implementer, reviewer, task-reviewer, test-runner, e2e-runner, each with a model and effort pin.
-- A routing skill, an automatic sonnet/haiku default for bare dispatches of unpinned agents, and one option (`requireOpusReason`, off by default). No SessionStart text; the 1.9k-token always-on cost was measured up to 0.20, when it included that text.
+- A routing skill, an automatic sonnet/haiku default for bare dispatches of unpinned agents, four routing modes with band buttons (quality by default) and the `config.json` options. No SessionStart text; the 1.9k-token always-on cost was measured up to 0.20, when it included that text.
 - Dispatch counter with stats, report and tokens modes; its log lives in `${CLAUDE_PLUGIN_DATA}`.
 - No proxy, no server, no API key; everything stays inside Claude Code.
 - The plugin cannot change the main-session model.

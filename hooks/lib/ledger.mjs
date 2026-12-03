@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG, isExempt } from './config-core.mjs'
 import { costOf, isPriced, LONG_PROMPT, volOf } from './prices.mjs'
 import { isAboveSession } from './tiers.mjs'
 
@@ -18,7 +19,7 @@ export function volumeOf(u) {
 export const emptyLedger = () => ({ agents: {}, actual: 0, compared: 0, atParent: 0, uncompared: false, over: {} })
 
 // `parentModel` is the main thread's model when the response arrived, so a later /model does not reprice history.
-export function addSubagentStep(ledger, agentId, usage, parentModel) {
+export function addSubagentStep(ledger, agentId, usage, parentModel, agentType = null) {
   const id = agentId ?? '?'
   const model = usage?.model ?? null
   const agents = { ...ledger.agents, [id]: model }
@@ -29,7 +30,7 @@ export function addSubagentStep(ledger, agentId, usage, parentModel) {
   if (parent === null) return { ...ledger, agents, actual: ledger.actual + ran, uncompared: true }
   const prev = ledger.over?.[id]
   const over = isAboveSession(model, parentModel)
-    ? { ...ledger.over, [id]: { model, extra: (prev?.extra ?? 0) + ran - parent } }
+    ? { ...ledger.over, [id]: { model, type: agentType ?? prev?.type ?? null, extra: (prev?.extra ?? 0) + ran - parent } }
     : ledger.over
   return { ...ledger, agents, over, actual: ledger.actual + ran, compared: ledger.compared + ran, atParent: ledger.atParent + parent }
 }
@@ -48,15 +49,18 @@ const mixOf = (models) => {
   return Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([f, n]) => `${n} ${f}`).join(', ')
 }
 
-function aboveSessionText(ledger) {
-  const rows = Object.values(ledger.over ?? {})
+function aboveSessionText(ledger, { config, configRead }) {
+  if (config.aboveSession === 'off') return ''
+  const rows = Object.values(ledger.over ?? {}).filter((o) => !isExempt(config, o.type))
   if (!rows.length) return ''
+  const head = `, above session: ${mixOf(rows.map((o) => o.model))}`
+  if (config.exempt.length && rows.some((o) => o.type == null)) return `${head} (exempt not applied)`
   const total = rows.reduce((s, o) => s + o.extra, 0)
-  return `, above session: ${mixOf(rows.map((o) => o.model))} (${total < 0 ? '-' + usd(-total) : '+' + usd(total)})`
+  return `${head} (${total < 0 ? '-' + usd(-total) : '+' + usd(total)})${configRead ? '' : ' (config not read)'}`
 }
 
 // null until the first subagent: the band then draws nothing.
-export function bandText(ledger) {
+export function bandText(ledger, opts = {}) {
   const models = Object.values(ledger.agents)
   if (!models.length) return null
   const mix = mixOf(models)
@@ -67,6 +71,6 @@ export function bandText(ledger) {
   if (ledger.uncompared) money = `API ${usd(ledger.actual)}`
   else if (Math.abs(ledger.atParent - ledger.compared) < 1e-9) money = `API ${usd(ledger.actual)}, same as parent`
   else money = `API ${usd(ledger.actual)} vs ${usd(ledger.atParent)} at parent`
-  const over = aboveSessionText(ledger)
+  const over = aboveSessionText(ledger, { config: DEFAULT_CONFIG, configRead: true, ...opts })
   return `model-routing: ${mix} - ${money}${tail}${over}`
 }
