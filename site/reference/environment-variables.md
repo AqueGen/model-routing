@@ -1,6 +1,6 @@
 # Environment variables
 
-The Claude Code variables the plugin's docs and reports rely on, plus where the plugin looks for its own files. Pins are not configurable here; the only option is `requireOpusReason`, see [Configuration](/guides/configuration).
+The Claude Code variables the plugin's docs and reports rely on, plus where the plugin looks for its own files. Pins are not configurable here; the routing options live in `config.json`, see [Configuration](/guides/configuration).
 
 | Variable | Effect |
 | --- | --- |

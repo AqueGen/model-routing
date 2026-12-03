@@ -36,7 +36,7 @@ gateway, nothing extra in the request path.
 | `agents/task-reviewer.md` | sonnet | high | Per-task reviews and scoped re-reviews inside a plan loop (Superpowers SDD), following the caller's review template. Flags diffs that need `reviewer` instead. |
 | `skills/model-routing/` | - | - | The routing table Claude follows when choosing the agent, model and effort of a dispatch. |
 | `hooks/dispatch-counter.mjs` | - | - | Logs every Agent dispatch; `stats`/`report`/`tokens` modes measure what stayed off the session model. |
-| `hooks/register.mjs` | - | - | A Claude Code mod (2.1.287+). On every subagent spawn it applies the [automatic default](/guides/configuration) for bare dispatches and, only with `requireOpusReason` on, runs the [tag check](/guides/tag-check). A resumed agent is left alone. From the first subagent on it also shows one line above the prompt, e.g. `model-routing: 4 haiku, 2 sonnet - API $0.02 vs $0.18 at parent`. It counts subagents by the model that answered, prices every response at API list prices (`hooks/lib/prices.mjs`, the same table `/model-routing:stats` uses), and prices the same tokens on the main session's model at the moment each response arrived. `/clear` resets it. |
+| `hooks/register.mjs` | - | - | A Claude Code mod (2.1.287+). On every subagent spawn it applies the [automatic default](/guides/configuration) for bare dispatches and, outside the routing mode `quality`, runs the [tag check](/guides/routing-modes). A resumed agent is left alone. From the first subagent on it also shows one line above the prompt, e.g. `model-routing: 4 haiku, 2 sonnet - API $0.02 vs $0.18 at parent`. It counts subagents by the model that answered, prices every response at API list prices (`hooks/lib/prices.mjs`, the same table `/model-routing:stats` uses), and prices the same tokens on the main session's model at the moment each response arrived. `/clear` resets it. |
 | `commands/stats.md` | - | - | `/model-routing:stats` - dispatch + token-volume report in the chat. |
 
 ## Example
@@ -67,4 +67,4 @@ Your expensive main-session context grew by one short report.
 
 ## Zero config
 
-Install it and it works: the routing rules live in the `model-routing` skill, which Claude loads when it dispatches, and the mod applies the automatic default and the tag check on its own. There is no SessionStart text and no CLAUDE.md edit. The one option, `requireOpusReason`, is described in [Configuration](/guides/configuration). If you had pasted a routing snippet into your `CLAUDE.md` before, remove it.
+Install it and it works: the routing rules live in the `model-routing` skill, which Claude loads when it dispatches, and the mod applies the automatic default and the tag check on its own. There is no SessionStart text and no CLAUDE.md edit. The routing modes and the other `config.json` options are described in [Configuration](/guides/configuration). If you had pasted a routing snippet into your `CLAUDE.md` before, remove it.
