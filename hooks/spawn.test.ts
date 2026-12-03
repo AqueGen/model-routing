@@ -145,6 +145,11 @@ test('redirect rewrites the subagent type, matching by bare name', async ($, on)
   expect(last.subagentType).toBe('other-impl')
 })
 
+test('a redirect to the user implementer is checked by bare name', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"mode":"balanced","redirect":{"model-routing:implementer":"implementer"}}' }
+  expect((await spawn($, on, { subagentType: 'model-routing:implementer', model: 'opus', description: 'x' }, files)).deny).toMatch(/needs a stated reason/)
+})
+
 test('bareDispatch deny refuses a model-less general-purpose dispatch before the default', async ($, on) => {
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
 })

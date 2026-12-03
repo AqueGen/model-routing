@@ -8,7 +8,7 @@ const FINAL_REVIEW = /\[final\]/i
 const OFF = 'Change the routing mode or turn routing off with the buttons above the prompt.'
 
 const matchesAgent = (key, agent) => (key.includes(':') ? key === agent : key === bare(agent))
-const isPlugin = (agent, name) => agent === `model-routing:${name}`
+const isPlugin = (agent, name) => bare(agent) === name
 
 // Follows a redirect chain to its end; reusing an entry (cycle) or redirecting to the same name redirects nothing.
 export function redirectTarget(redirects, agent) {

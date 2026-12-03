@@ -36,11 +36,14 @@ test('sonnet is never gated by the reason rule', () => {
   for (const mode of ['balanced', 'economy', 'strict']) assert.equal(gp('x', { mode }, 'sonnet'), null)
 })
 
-test('implementer is gated, qualified match only', () => {
+test('implementer and reviewer are gated by bare name', () => {
   const t = (agent) => tagDecision({ agent, model: 'fable', text: 'x', unpinned: false, config: cfg({ mode: 'balanced' }) })
   assert.equal(typeof t('model-routing:implementer'), 'string')
-  assert.equal(t('other:implementer'), null)
-  assert.equal(t('implementer'), null)
+  assert.equal(typeof t('other:implementer'), 'string')
+  assert.equal(typeof t('implementer'), 'string')
+  const r = (agent) => tagDecision({ agent, model: 'opus', text: 'x', unpinned: false, config: cfg({ mode: 'economy' }) })
+  assert.equal(typeof r('reviewer'), 'string')
+  assert.equal(typeof r('other:reviewer'), 'string')
 })
 
 test('reviewer needs [final] in economy and strict only', () => {
@@ -49,7 +52,7 @@ test('reviewer needs [final] in economy and strict only', () => {
     assert.equal(rv('review [final]', { mode }), null)
   }
   for (const mode of ['quality', 'balanced']) assert.equal(rv('review', { mode }), null)
-  assert.equal(rv('review', { mode: 'strict' }, 'other:reviewer'), null)
+  assert.match(rv('review', { mode: 'strict' }, 'other:reviewer'), /\[final\]/)
 })
 
 test('a reviewer on a lower model than the session is refused outside quality', () => {

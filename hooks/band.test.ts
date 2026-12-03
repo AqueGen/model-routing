@@ -112,13 +112,24 @@ test('pressing strict writes config.json in plugin data and re-renders', async (
   await ui.unmount()
 })
 
-test('a broken config.json renders the defaults and a press repairs it', async ($, on) => {
-  const files: Record<string, string> = { [CONFIG_FILE]: '{not json' }
+for (const bad of ['{not json', '[1,2]', '"x"']) {
+  test(`config.json ${bad} renders the defaults and a press leaves the file alone`, async ($, on) => {
+    const files: Record<string, string> = { [CONFIG_FILE]: bad }
+    dataFs($, on, files)
+    const ui = await mount($)
+    expect(await ui.find({ type: 'Button', text: 'on' })).toBeDefined()
+    await ui.press({ key: 'balanced' })
+    expect(files[CONFIG_FILE]).toBe(bad)
+    await ui.unmount()
+  })
+}
+
+test('a press keeps keys the mod does not own', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"mine":1}' }
   dataFs($, on, files)
   const ui = await mount($)
-  expect(await ui.find({ type: 'Button', text: 'on' })).toBeDefined()
   await ui.press({ key: 'balanced' })
-  expect(JSON.parse(files[CONFIG_FILE]).mode).toBe('balanced')
+  expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mine: 1, mode: 'balanced' })
   await ui.unmount()
 })
 

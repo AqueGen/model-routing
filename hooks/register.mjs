@@ -50,7 +50,17 @@ async function readConfig($) {
 
 async function saveConfig($, config) {
   const file = await configFile($)
-  if (file) await $.fs.write(file, JSON.stringify(config, null, 2))
+  if (!file) return
+  let raw = {}
+  if (await $.fs.exists(file)) {
+    try {
+      raw = JSON.parse((await $.fs.read(file)).replace(/^﻿/, ''))
+    } catch {
+      return
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+  }
+  await $.fs.write(file, JSON.stringify({ ...raw, ...config }, null, 2))
 }
 
 async function applyAuto($) {

@@ -31,7 +31,7 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 
 An `exempt` or `redirect` entry without a colon matches the agent's name after the last colon, so `reviewer` matches `reviewer` and `model-routing:reviewer`. An entry with a colon matches only that exact agent type, so `other-plugin:reviewer` does not match `model-routing:reviewer`. With a non-empty `exempt` the cost line cannot always see an agent's type, so an agent it cannot name is not excluded.
 
-A missing, unreadable or invalid file means the defaults. A key with a wrong value falls back to its own default and the other keys are still read. The mod reads the file on every dispatch and every time the band draws; the dispatch counter hook reads it on every dispatch. A change applies at the next dispatch.
+A missing, unreadable or invalid file means the defaults. A key with a wrong value falls back to its own default and the other keys are still read. The mod reads the file on every dispatch and every time the band draws; the dispatch counter hook reads it on every dispatch. A change applies at the next dispatch. A band button press keeps keys it does not own, and leaves a file that is not valid JSON or not an object as it is, so fix such a file by hand.
 
 ## What you get with no configuration
 

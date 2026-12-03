@@ -44,7 +44,7 @@ Use it when the weekly limit is nearly used up.
 | reviewer without `[final]` | allowed | allowed | refused | refused |
 | redirect | enforced | enforced | enforced | enforced |
 
-With the power switch off (`isOn: false`) no check runs in any mode. Other agents (`task-reviewer`, `test-runner`, `scout`, `fork`, pinned agents and agents from other plugins) are never refused by a mode, unless a `redirect` names them. Agents are matched by their full name, so only this plugin's `implementer` and `reviewer` count.
+With the power switch off (`isOn: false`) no check runs in any mode. Other agents (`task-reviewer`, `test-runner`, `scout`, `fork`, pinned agents and agents from other plugins) are never refused by a mode, unless a `redirect` names them. `implementer` and `reviewer` are matched by name without the plugin prefix, so a user agent called `implementer`, for example one reached through a `redirect`, is checked like this plugin's.
 
 ## Stating a reason: tags
 
