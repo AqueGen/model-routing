@@ -79,6 +79,17 @@ test('bareDispatch deny judges a model-less dispatch on a higher session; warn a
   assert.equal(bare({ bareDispatch: 'deny' }, { session: 'claude-sonnet-5-5' }), null)
 })
 
+test('a bare dispatch is refused in every mode but quality, as in 0.20.1', () => {
+  const bare = (over) => tagDecision({ agent: 'general-purpose', text: 'x', unpinned: true, session: 'claude-opus-5-5', config: cfg(over) })
+  for (const mode of ['balanced', 'economy', 'strict']) assert.match(bare({ mode }), /bare general-purpose dispatch.*routing mode '.*' opus needs/)
+  assert.equal(bare({ mode: 'quality' }), null)
+  assert.equal(bare({ mode: 'quality', bareDispatch: 'warn' }), null)
+  assert.match(bare({ mode: 'quality', bareDispatch: 'deny' }), /bare general-purpose dispatch/)
+  assert.equal(bare({ mode: 'economy', bareDispatch: 'off' }), null)
+  assert.equal(bare({ mode: 'economy', isOn: false }), null)
+  assert.equal(bare({ mode: 'economy', exempt: ['general-purpose'] }), null)
+})
+
 test('redirect chains are followed, cycles and self-redirects ignored, matching by bare or full name', () => {
   assert.equal(redirectTarget([['implementer', 'b']], 'model-routing:implementer'), 'b')
   assert.equal(redirectTarget([['other:implementer', 'b']], 'model-routing:implementer'), null)

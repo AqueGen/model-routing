@@ -80,8 +80,8 @@ test('a forced subagent model env leaves the spawn alone', async ($, on) => {
   expect(r.model).toBe('claude-opus-5-5')
 })
 
-test('in balanced the default still applies', async ($, on) => {
-  expect((await spawn($, on, {}, cfg('balanced'))).model).toBe('sonnet')
+test('in balanced a bare dispatch is refused before the default', async ($, on) => {
+  expect((await spawn($, on, {}, cfg('balanced'))).deny).toMatch(/bare general-purpose dispatch/)
 })
 
 test('in balanced a tagged opus passes', async ($, on) => {
@@ -156,6 +156,22 @@ test('bareDispatch deny refuses a model-less general-purpose dispatch before the
 
 test('bareDispatch deny with the agent exempt lets the default apply', async ($, on) => {
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"deny","exempt":["general-purpose"]}' })).model).toBe('sonnet')
+})
+
+test('economy refuses a bare general-purpose dispatch under opus with the 0.20.1 text', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: retry\|security\|money\|migration\|concurrency\] tag/)
+})
+
+test('economy with bareDispatch off lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"off"}' })).model).toBe('sonnet')
+})
+
+test('economy with isOn false lets the default apply', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","isOn":false}' })).model).toBe('sonnet')
+})
+
+test('quality with bareDispatch deny refuses a bare dispatch', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"quality","bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
 })
 
 test('bareDispatch warn lets the default apply', async ($, on) => {

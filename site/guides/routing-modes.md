@@ -21,6 +21,8 @@ Opus stays available, but each use needs a stated reason:
 - `model-routing:implementer`, and an agent with no pin of its own (`general-purpose`, `Explore`, `claude`, `Plan`, and your agents in `<config>/agents` that set no `model` or `model: inherit`), on opus or fable need an `[opus: ...]` [tag](#stating-a-reason-tags);
 - `model-routing:reviewer` with model `sonnet` or `haiku` is refused when the session runs on a higher model (on an opus session a sonnet `reviewer` is refused; on a sonnet session it is fine).
 
+In every mode but `quality`, a `general-purpose` or `Explore` dispatch with no `model` on a session above sonnet (above haiku for `Explore`) is refused with the advice to pass `sonnet` or `haiku`, unless `bareDispatch` is `"off"` or the agent is in `exempt`; see [Configuration](/guides/configuration).
+
 Use it for everyday work on a strong session model.
 
 ### economy
@@ -42,6 +44,7 @@ Use it when the weekly limit is nearly used up.
 | Opus on implementer or an unpinned agent | free | with any tag | with any tag | security, money, migration only |
 | reviewer on sonnet or haiku, below the session model | allowed | refused | refused | refused |
 | reviewer without `[final]` | allowed | allowed | refused | refused |
+| bare general-purpose or Explore with no model, above sonnet | allowed (refused with `bareDispatch: "deny"`) | refused | refused | refused |
 | redirect | enforced | enforced | enforced | enforced |
 
 With the power switch off (`isOn: false`) no check runs in any mode. Other agents (`task-reviewer`, `test-runner`, `scout`, `fork`, pinned agents and agents from other plugins) are never refused by a mode, unless a `redirect` names them. `implementer` and `reviewer` are matched by name without the plugin prefix, so a user agent called `implementer`, for example one reached through a `redirect`, is checked like this plugin's.

@@ -29,9 +29,18 @@ export function tagDecision({ agent, model = '', text, unpinned, config, session
   const mode = config.mode
   const m = model.toLowerCase()
 
-  if (config.bareDispatch === 'deny' && !m && ['general-purpose', 'Explore'].includes(bare(agent))) {
-    const advice = bareDispatchAdvice({ input: { subagent_type: bare(agent) }, session, env, envForce, config })
-    if (advice) return bareDispatchText(advice)
+  if (['general-purpose', 'Explore'].includes(bare(agent)) && !m && config.bareDispatch !== 'off' && (mode !== 'quality' || config.bareDispatch === 'deny')) {
+    const advice = bareDispatchAdvice({
+      input: { subagent_type: bare(agent) },
+      session,
+      env,
+      envForce,
+      config: mode === 'quality' ? config : { ...config, bareDispatch: 'deny' },
+    })
+    if (advice) {
+      const hint = mode === 'quality' ? '' : ` In routing mode '${mode}' opus needs an [opus: retry|security|money|migration|concurrency] tag in the description.`
+      return bareDispatchText(advice) + hint
+    }
   }
   if (mode === 'quality') return null
 
