@@ -50,8 +50,9 @@ async function readConfig($) {
 
 async function updateConfig($, change) {
   const file = await configFile($)
-  if (!file) return
+  if (!file) return true
   for (let tries = 0; tries < 5; tries++) {
+    if (tries) await $.clock.sleep(20 * tries)
     let raw = {}
     let version = 0
     let text = '{}'
@@ -61,14 +62,15 @@ async function updateConfig($, change) {
       try {
         raw = JSON.parse(text)
       } catch {
-        return
+        continue
       }
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
     }
     const next = change(parseConfig(text))
-    if (!next) return
-    if ((await $.fs.write(file, JSON.stringify({ ...raw, ...next }, null, 2), { ifVersion: version })).isSet) return
+    if (!next) return true
+    if ((await $.fs.write(file, JSON.stringify({ ...raw, ...next }, null, 2), { ifVersion: version })).isSet) return true
   }
+  return false
 }
 
 const applyAuto = ($) => stats.week == null ? undefined : updateConfig($, (c) => {
@@ -177,6 +179,7 @@ export function register(on) {
         }
         const legacyDir = `${await claudeDir($)}/model-routing`
         const r = await migrateLegacy({ legacyDir, dataDir, fs })
+        if (r.kept) $.ui.log(`model-routing: ${dataDir}/config.json is not a valid config, so the old config.json in ${legacyDir} was kept.`, { to: 'debug' })
         if (r.moved || r.config || r.removed) {
           const what = [
             r.moved && `old dispatch log moved to ${dataDir}/dispatches-legacy.jsonl, stats read it with the current log`,
@@ -210,7 +213,7 @@ export function register(on) {
       dimColor: !isOn,
       onPress: async () => {
         try {
-          await updateConfig($, change)
+          if (!(await updateConfig($, change))) $.ui.log('model-routing: config.json is unreadable or changing, the press was not saved.')
           await applyAuto($)
         } catch {}
         refresh($)

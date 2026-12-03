@@ -81,10 +81,16 @@ const CONFIG_FILE = 'C:/data/config.json'
 function dataFs($: any, on: any, files: Record<string, string>, interfere?: () => void) {
   const ver: Record<string, number> = {}
   let pending = interfere
+  const ctl = { partial: false }
+  on('clock.sleep', async () => ({ value: undefined }) as any)
+  on('ui.log', async () => ({ value: undefined }) as any)
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: 'C:/data' } }) as any)
   on('fs.exists', async (_$: any, e: any) => ({ value: slashed(e.path) in files }) as any)
   on('fs.stat', async (_$: any, e: any) => ({ value: { kind: 'file', size: 0, mtimeMs: 0, isLink: false, version: ver[slashed(e.path)] ?? 1 } }) as any)
-  on('fs.read', async (_$: any, e: any) => ({ value: files[slashed(e.path)] }) as any)
+  on('fs.read', async (_$: any, e: any) => {
+    if (ctl.partial) { ctl.partial = false; return { value: '{"autoS' } as any }
+    return { value: files[slashed(e.path)] } as any
+  })
   on('fs.write', async (_$: any, e: any) => {
     const p = slashed(e.path)
     if (pending && e.ifVersion !== undefined) {
@@ -102,6 +108,7 @@ function dataFs($: any, on: any, files: Record<string, string>, interfere?: () =
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: ver[p] } } as any
   })
   on('session.measure', async (_$: any, e: any) => ({ changed: e.changed }))
+  return ctl
 }
 const mount = ($: any, surface = 'terminal') => $.ui.mount({ plugin: 'model-routing', surface, component: 'AbovePrompt', props: PROPS })
 const limits = (...rows: [string, number][]) => ({ rateLimits: rows.map(([kind, percentUsed]) => ({ kind, percentUsed })), changed: ['rateLimits'], context: {} }) as any
@@ -148,6 +155,16 @@ test('a press keeps keys the mod does not own', async ($, on) => {
   const ui = await mount($)
   await ui.press({ key: 'balanced' })
   expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mine: 1, mode: 'balanced' })
+  await ui.unmount()
+})
+
+test('a press that reads a partial file retries and lands', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"autoSwitch":true,"mode":"quality","manualMode":"quality"}' }
+  const ctl = dataFs($, on, files)
+  const ui = await mount($)
+  ctl.partial = true
+  await ui.press({ key: 'strict' })
+  expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mode: 'strict', manualMode: 'strict' })
   await ui.unmount()
 })
 

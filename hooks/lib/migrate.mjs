@@ -22,6 +22,15 @@ async function replace(fs, dest, fill) {
   }
 }
 
+const isObject = (text) => {
+  try {
+    const v = JSON.parse(text.replace(/^﻿/, ''))
+    return !!v && typeof v === 'object' && !Array.isArray(v)
+  } catch {
+    return false
+  }
+}
+
 const lines = (text) => text.split('\n').filter(Boolean)
 
 export async function migrateLegacy({ legacyDir, dataDir, fs }) {
@@ -45,8 +54,9 @@ export async function migrateLegacy({ legacyDir, dataDir, fs }) {
   let config = false
   const cfgSrc = `${legacyDir}/${CONFIG}`
   const cfgDest = `${dataDir}/${CONFIG}`
-  if ((await fs.exists(cfgSrc)) && !(await fs.exists(cfgDest))) {
-    config = !!(await fs.write(cfgDest, await fs.read(cfgSrc), { ifVersion: 0 })).isSet
+  if (await fs.exists(cfgSrc)) {
+    if (!(await fs.exists(cfgDest))) config = !!(await fs.write(cfgDest, await fs.read(cfgSrc), { ifVersion: 0 })).isSet
+    if (isObject(await fs.read(cfgSrc)) && !isObject(await fs.read(cfgDest).catch(() => ''))) return { moved, removed: false, kept: true }
   }
   if (linked) await fs.remove(legacyDir)
   else await removeTree(fs, legacyDir)

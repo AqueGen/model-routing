@@ -175,3 +175,16 @@ test('a failed config write keeps the legacy directory', async () => {
   await assert.rejects(migrateLegacy({ ...d, fs: failing }))
   assert.equal(existsSync(`${d.legacyDir}/config.json`), true)
 })
+
+test('a rejected write that left a partial destination keeps the legacy config on the next start', async () => {
+  const d = await setup()
+  await fsp.writeFile(`${d.legacyDir}/config.json`, '{"mode":"strict"}')
+  const dest = `${d.dataDir}/config.json`
+  const partial = { ...fs, write: async (p, t, o) => { if (o?.ifVersion === 0) { await fsp.writeFile(p, '{"mo'); throw new Error('rejected') } return fs.write(p, t, o) } }
+  await assert.rejects(migrateLegacy({ ...d, fs: partial }))
+  const second = await migrateLegacy({ ...d, fs })
+  assert.equal(second.kept, true)
+  assert.equal(second.removed, false)
+  assert.equal(await fsp.readFile(`${d.legacyDir}/config.json`, 'utf8'), '{"mode":"strict"}')
+  assert.equal(await fsp.readFile(dest, 'utf8'), '{"mo')
+})

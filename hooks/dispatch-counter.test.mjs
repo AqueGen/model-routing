@@ -1327,6 +1327,13 @@ test("with a spawn record at the session tier the 0.20.1 warning shows", () => {
   try { assert.match(r.out, /a bare general-purpose dispatch runs on opus-5-5/); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
+test("the warning names the recorded model: a fable Explore record, and a same-tier other version", () => {
+  const f = hook({ spawn: "claude-fable-5-5", session: "claude-fable-5-5", agent: "Explore" });
+  try { assert.match(f.out, /a bare Explore dispatch runs on fable-5-5.*or \\"fable\\"/); } finally { rmSync(f.cfg, { recursive: true, force: true }); }
+  const v = hook({ spawn: "claude-opus-4-8" });
+  try { assert.match(v.out, /runs on opus-4-8/); } finally { rmSync(v.cfg, { recursive: true, force: true }); }
+});
+
 test("with a spawn record the warning is silenced by bareDispatch off and by exempt", () => {
   for (const config of [{ bareDispatch: "off" }, { exempt: ["general-purpose"] }]) {
     const r = hook({ spawn: "claude-opus-5-5", config });

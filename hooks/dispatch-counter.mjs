@@ -582,7 +582,7 @@ try {
     const inheritedTier = tierOf(agent === "Explore" ? exploreModel(session) : session);
     if (!advice && ran && inheritedTier != null && tierOf(ran) != null && tierOf(ran) >= inheritedTier) {
       const bare = bareDispatchAdvice({ input: { ...input, subagent_type: agent }, session, env: envModel, envForce, config });
-      if (bare) advice = bareDispatchText(bare);
+      if (bare) advice = bareDispatchText({ ...bare, inherited: ran });
     }
   }
   const text = [
