@@ -81,7 +81,7 @@ const CONFIG_FILE = 'C:/data/config.json'
 function dataFs($: any, on: any, files: Record<string, string>, interfere?: () => void) {
   const ver: Record<string, number> = {}
   let pending = interfere
-  const ctl = { partial: false }
+  const ctl = { partial: false, rejectWrite: false }
   on('clock.sleep', async () => ({ value: undefined }) as any)
   on('ui.log', async () => ({ value: undefined }) as any)
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: 'C:/data' } }) as any)
@@ -93,6 +93,12 @@ function dataFs($: any, on: any, files: Record<string, string>, interfere?: () =
   })
   on('fs.write', async (_$: any, e: any) => {
     const p = slashed(e.path)
+    if (ctl.rejectWrite && e.ifVersion !== undefined) {
+      ctl.rejectWrite = false
+      files[p] = '{"autoS'
+      ver[p] = (ver[p] ?? 1) + 1
+      throw new Error('rejected')
+    }
     if (pending && e.ifVersion !== undefined) {
       const run = pending
       pending = undefined
@@ -163,6 +169,16 @@ test('a press that reads a partial file retries and lands', async ($, on) => {
   const ctl = dataFs($, on, files)
   const ui = await mount($)
   ctl.partial = true
+  await ui.press({ key: 'strict' })
+  expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mode: 'strict', manualMode: 'strict' })
+  await ui.unmount()
+})
+
+test('a rejected write that left a partial file is rewritten at the new version', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"autoSwitch":true,"mode":"quality","manualMode":"quality"}' }
+  const ctl = dataFs($, on, files)
+  const ui = await mount($)
+  ctl.rejectWrite = true
   await ui.press({ key: 'strict' })
   expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mode: 'strict', manualMode: 'strict' })
   await ui.unmount()

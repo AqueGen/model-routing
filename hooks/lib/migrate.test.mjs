@@ -188,3 +188,15 @@ test('a rejected write that left a partial destination keeps the legacy config o
   assert.equal(await fsp.readFile(`${d.legacyDir}/config.json`, 'utf8'), '{"mode":"strict"}')
   assert.equal(await fsp.readFile(dest, 'utf8'), '{"mo')
 })
+
+test('a kept state reports moved only when lines were added', async () => {
+  const d = await setup()
+  await fsp.writeFile(`${d.legacyDir}/dispatches.jsonl`, 'a\n')
+  await fsp.writeFile(`${d.legacyDir}/config.json`, '{"mode":"strict"}')
+  await fsp.writeFile(`${d.dataDir}/config.json`, '{"mo')
+  const first = await migrateLegacy({ ...d, fs })
+  const second = await migrateLegacy({ ...d, fs })
+  assert.equal(first.moved, true)
+  assert.equal(second.moved, false)
+  assert.equal(second.kept, true)
+})

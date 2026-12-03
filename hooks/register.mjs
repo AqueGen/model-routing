@@ -7,6 +7,7 @@ import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
 let sessionModel = null
+let keptLogged = false
 const sources = new Map()
 const types = new Map()
 const stats = { five: null, week: null }
@@ -68,7 +69,14 @@ async function updateConfig($, change) {
     }
     const next = change(parseConfig(text))
     if (!next) return true
-    if ((await $.fs.write(file, JSON.stringify({ ...raw, ...next }, null, 2), { ifVersion: version })).isSet) return true
+    const out = JSON.stringify({ ...raw, ...next }, null, 2)
+    try {
+      if ((await $.fs.write(file, out, { ifVersion: version })).isSet) return true
+    } catch {
+      try {
+        if ((await $.fs.write(file, out, { ifVersion: (await $.fs.stat(file)).version })).isSet) return true
+      } catch {}
+    }
   }
   return false
 }
@@ -179,7 +187,10 @@ export function register(on) {
         }
         const legacyDir = `${await claudeDir($)}/model-routing`
         const r = await migrateLegacy({ legacyDir, dataDir, fs })
-        if (r.kept) $.ui.log(`model-routing: ${dataDir}/config.json is not a valid config, so the old config.json in ${legacyDir} was kept.`, { to: 'debug' })
+        if (r.kept && !keptLogged) {
+          keptLogged = true
+          $.ui.log(`model-routing: ${dataDir}/config.json is unreadable, so the old config.json in ${legacyDir} was kept. Fix or delete ${dataDir}/config.json to finish the move.`)
+        }
         if (r.moved || r.config || r.removed) {
           const what = [
             r.moved && `old dispatch log moved to ${dataDir}/dispatches-legacy.jsonl, stats read it with the current log`,
@@ -212,10 +223,13 @@ export function register(on) {
       variant: isOn ? 'primary' : 'secondary',
       dimColor: !isOn,
       onPress: async () => {
+        const notSaved = () => { try { $.ui.log('model-routing: config.json is unreadable or changing, the press was not saved.') } catch {} }
         try {
-          if (!(await updateConfig($, change))) $.ui.log('model-routing: config.json is unreadable or changing, the press was not saved.')
+          if (!(await updateConfig($, change))) notSaved()
           await applyAuto($)
-        } catch {}
+        } catch {
+          notSaved()
+        }
         refresh($)
       },
     })

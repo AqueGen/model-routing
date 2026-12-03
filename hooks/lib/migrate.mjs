@@ -45,11 +45,14 @@ export async function migrateLegacy({ legacyDir, dataDir, fs }) {
       const have = lines(await fs.read(dest))
       const seen = new Set(have)
       const add = lines(await fs.read(src)).filter((l) => !seen.has(l))
-      if (add.length) await replace(fs, dest, (tmp) => fs.write(tmp, `${[...have, ...add].join('\n')}\n`))
+      if (add.length) {
+        await replace(fs, dest, (tmp) => fs.write(tmp, `${[...have, ...add].join('\n')}\n`))
+        moved = true
+      }
     } else {
       await replace(fs, dest, (tmp) => fs.copy(src, tmp))
+      moved = true
     }
-    moved = true
   }
   let config = false
   const cfgSrc = `${legacyDir}/${CONFIG}`

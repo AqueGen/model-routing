@@ -45,6 +45,19 @@ test('session.start moves the legacy log and shows one transcript line', async (
   expect(logs[0].text).toMatch(/band buttons/)
 })
 
+test('two starts with an unreadable data config print the kept line once and no moved line the second time', async ($, on) => {
+  const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\n', 'C:/cfg/model-routing/config.json': '{"mode":"strict"}', 'C:/data/config.json': '{"mo' }
+  const logs = stub($, on, 'C:/data', files)
+  await start($)
+  const first = logs.length
+  await start($)
+  expect(logs.length).toBe(first)
+  expect(logs.filter((l) => /was kept/.test(l.text)).length).toBe(1)
+  expect(logs.filter((l) => /moved to/.test(l.text)).length).toBe(1)
+  expect(logs.find((l) => /was kept/.test(l.text)).text).toMatch(/C:\/data\/config\.json is unreadable/)
+  expect(logs.find((l) => /was kept/.test(l.text)).to).not.toBe('debug')
+})
+
 test('an empty CLAUDE_PLUGIN_DATA skips the migration', async ($, on) => {
   const files: Record<string, string> = { 'C:/cfg/model-routing/dispatches.jsonl': 'a\n' }
   const logs = stub($, on, '', files)
