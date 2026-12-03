@@ -579,7 +579,8 @@ try {
       advice = `model-routing: a ${agent} dispatch with no model runs on ${shortModel(inherited)}. Pass model "${target}" for ordinary work${alias ? `, or "${alias}" when the task needs that reasoning` : ""}.`;
     }
     }
-    if (!advice && ran) {
+    const inheritedTier = tierOf(agent === "Explore" ? exploreModel(session) : session);
+    if (!advice && ran && inheritedTier != null && tierOf(ran) != null && tierOf(ran) >= inheritedTier) {
       const bare = bareDispatchAdvice({ input: { ...input, subagent_type: agent }, session, env: envModel, envForce, config });
       if (bare) advice = bareDispatchText(bare);
     }

@@ -1313,18 +1313,23 @@ test("hook without CLAUDE_PLUGIN_DATA logs nothing", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("a spawn record for the event's tool_use_id sets ran and is consumed; the 0.20.1 warning still reads the original call", () => {
+test("a spawn record for the event's tool_use_id sets ran and is consumed; no advice when the default already lowered the model", () => {
   const r = hook({ spawn: "claude-sonnet-5-5" });
   try {
     assert.equal(r.log[0].ran, "claude-sonnet-5-5");
-    assert.match(r.out, /a bare general-purpose dispatch runs on opus-5-5/);
+    assert.equal(r.out, "");
     assert.deepEqual(readdirSync(join(r.data, "spawns")), []);
   } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
+test("with a spawn record at the session tier the 0.20.1 warning shows", () => {
+  const r = hook({ spawn: "claude-opus-5-5" });
+  try { assert.match(r.out, /a bare general-purpose dispatch runs on opus-5-5/); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
 test("with a spawn record the warning is silenced by bareDispatch off and by exempt", () => {
   for (const config of [{ bareDispatch: "off" }, { exempt: ["general-purpose"] }]) {
-    const r = hook({ spawn: "claude-sonnet-5-5", config });
+    const r = hook({ spawn: "claude-opus-5-5", config });
     try { assert.equal(r.out, "", JSON.stringify(config)); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
