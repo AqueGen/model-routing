@@ -23,8 +23,8 @@ export function redirectTarget(redirects, agent) {
   }
 }
 
-// Returns the deny reason, or null to allow. Pure: the caller prints. `unpinned` and `model` are as the call wrote them.
-export function tagDecision({ agent, model = '', text, unpinned, config, session = null, env = '', envForce = false }) {
+// Returns the deny reason, or null to allow. Pure: the caller prints. `model` is as the call wrote it.
+export function tagDecision({ agent, model = '', text, config, session = null, env = '', envForce = false }) {
   if (!config.isOn) return null
   const mode = config.mode
   const m = model.toLowerCase()
@@ -51,7 +51,7 @@ export function tagDecision({ agent, model = '', text, unpinned, config, session
       return `model-routing: ${agent} with model=${m} runs the same role below its opus pin. Drop the model override, or use model-routing:task-reviewer for a light review.`
     }
   }
-  if ((unpinned || isPlugin(agent, 'implementer')) && /opus|fable/.test(m)) {
+  if (['general-purpose', 'Explore', 'implementer'].includes(bare(agent)) && /opus|fable/.test(m)) {
     const entries = Object.entries(config.redirect)
     const usable = config.fallback.filter((f) => !matchesAgent(f, agent) && !matchesAgent(agent, f) && redirectTarget(entries, f) === null)
     const handTo = usable.length ? ` Or hand it to: ${usable.join(', ')}.` : ''

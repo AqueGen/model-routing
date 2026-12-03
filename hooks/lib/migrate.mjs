@@ -46,8 +46,7 @@ export async function migrateLegacy({ legacyDir, dataDir, fs }) {
   const cfgSrc = `${legacyDir}/${CONFIG}`
   const cfgDest = `${dataDir}/${CONFIG}`
   if ((await fs.exists(cfgSrc)) && !(await fs.exists(cfgDest))) {
-    await replace(fs, cfgDest, (tmp) => fs.copy(cfgSrc, tmp))
-    config = true
+    config = !!(await fs.write(cfgDest, await fs.read(cfgSrc), { ifVersion: 0 })).isSet
   }
   if (linked) await fs.remove(legacyDir)
   else await removeTree(fs, legacyDir)

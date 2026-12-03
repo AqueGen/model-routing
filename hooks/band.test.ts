@@ -78,11 +78,29 @@ test('a subagent above the session model is named in the band', async ($, on) =>
 const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/')
 const CONFIG_FILE = 'C:/data/config.json'
 
-function dataFs($: any, on: any, files: Record<string, string>) {
+function dataFs($: any, on: any, files: Record<string, string>, interfere?: () => void) {
+  const ver: Record<string, number> = {}
+  let pending = interfere
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: 'C:/data' } }) as any)
   on('fs.exists', async (_$: any, e: any) => ({ value: slashed(e.path) in files }) as any)
+  on('fs.stat', async (_$: any, e: any) => ({ value: { kind: 'file', size: 0, mtimeMs: 0, isLink: false, version: ver[slashed(e.path)] ?? 1 } }) as any)
   on('fs.read', async (_$: any, e: any) => ({ value: files[slashed(e.path)] }) as any)
-  on('fs.write', async (_$: any, e: any) => { files[slashed(e.path)] = e.text; return { value: undefined } as any })
+  on('fs.write', async (_$: any, e: any) => {
+    const p = slashed(e.path)
+    if (pending && e.ifVersion !== undefined) {
+      const run = pending
+      pending = undefined
+      run()
+      ver[p] = (ver[p] ?? 1) + 1
+    }
+    if (e.ifVersion !== undefined) {
+      const cur = p in files ? (ver[p] ?? 1) : 0
+      if (cur !== e.ifVersion) return { value: { isSet: false, version: cur } } as any
+    }
+    files[p] = e.text
+    ver[p] = (ver[p] ?? 1) + 1
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: ver[p] } } as any
+  })
   on('session.measure', async (_$: any, e: any) => ({ changed: e.changed }))
 }
 const mount = ($: any, surface = 'terminal') => $.ui.mount({ plugin: 'model-routing', surface, component: 'AbovePrompt', props: PROPS })
@@ -131,6 +149,13 @@ test('a press keeps keys the mod does not own', async ($, on) => {
   await ui.press({ key: 'balanced' })
   expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mine: 1, mode: 'balanced' })
   await ui.unmount()
+})
+
+test('an auto save that loses the race to a strict press keeps the pressed floor', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"autoSwitch":true,"mode":"quality","manualMode":"quality"}' }
+  dataFs($, on, files, () => { files[CONFIG_FILE] = '{"autoSwitch":true,"mode":"strict","manualMode":"strict"}' })
+  await $.session.measure(limits(['seven_day', 85]))
+  expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ mode: 'strict', manualMode: 'strict' })
 })
 
 test('auto raises the mode from the week limit and never below manual', async ($, on) => {

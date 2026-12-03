@@ -7,7 +7,12 @@ function stub($: any, on: any, data: string, files: Record<string, string>, link
   const logs: any[] = []
   on('fs.stat', async (_$: any, e: any) => ({ value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: links.includes(norm(e.path)) } }) as any)
   on('fs.read', async (_$: any, e: any) => ({ value: files[norm(e.path)] }) as any)
-  on('fs.write', async (_$: any, e: any) => { files[norm(e.path)] = e.text; return { value: undefined } as any })
+  on('fs.write', async (_$: any, e: any) => {
+    const p = norm(e.path)
+    if (e.ifVersion === 0 && p in files) return { value: { isSet: false, version: 1 } } as any
+    files[p] = e.text
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } } as any
+  })
   on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: data } }) as any)
   on('env.get', async (_$: any, e: any) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? 'C:/cfg' : undefined }) as any)

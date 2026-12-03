@@ -4,7 +4,7 @@ Routing modes let you pick how hard the plugin holds subagents to cheaper models
 
 The mode is one setting per machine: it lives in `config.json` in the plugin's data directory and applies to every session at its next dispatch. The default is `quality`, which checks nothing, so no dispatch is refused until you pick another mode.
 
-The check runs in the plugin's mod, in the `agent.spawn` hook, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)). On a version without mods nothing is checked and nothing is refused. A resumed agent is never checked.
+The check runs in the plugin's mod, in the `agent.spawn` hook, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)). On a version without mods nothing is checked and nothing is refused. A resumed agent and the agents a workflow script starts are never checked, redirected or given the default.
 
 ## What each mode means
 
@@ -18,7 +18,7 @@ Use it when the result matters more than the bill, for a hard debugging day, or 
 
 Opus stays available, but each use needs a stated reason:
 
-- `model-routing:implementer`, and an agent with no pin of its own (`general-purpose`, `Explore`, `claude`, `Plan`, and your agents in `<config>/agents` that set no `model` or `model: inherit`), on opus or fable need an `[opus: ...]` [tag](#stating-a-reason-tags);
+- `general-purpose`, `Explore` and `implementer` (matched by name, with or without a plugin prefix), on opus or fable need an `[opus: ...]` [tag](#stating-a-reason-tags);
 - `model-routing:reviewer` with model `sonnet` or `haiku` is refused when the session runs on a higher model (on an opus session a sonnet `reviewer` is refused; on a sonnet session it is fine).
 
 In every mode but `quality`, a `general-purpose` or `Explore` dispatch with no `model` on a session above sonnet (above haiku for `Explore`) is refused with the advice to pass `sonnet` or `haiku`, unless `bareDispatch` is `"off"` or the agent is in `exempt`; see [Configuration](/guides/configuration).
@@ -41,7 +41,7 @@ Use it when the weekly limit is nearly used up.
 
 | | quality | balanced | economy | strict |
 | --- | --- | --- | --- | --- |
-| Opus on implementer or an unpinned agent | free | with any tag | with any tag | security, money, migration only |
+| Opus on general-purpose, Explore or implementer | free | with any tag | with any tag | security, money, migration only |
 | reviewer on sonnet or haiku, below the session model | allowed | refused | refused | refused |
 | reviewer without `[final]` | allowed | allowed | refused | refused |
 | bare general-purpose or Explore with no model, above sonnet | allowed (refused with `bareDispatch: "deny"`) | refused | refused | refused |
@@ -129,4 +129,4 @@ A redirected dispatch is rewritten to the target before the checks run, so the t
 }
 ```
 
-When a mode refuses an opus `implementer` or unpinned-agent dispatch, the refusal names the list and Claude can pick one: `Or hand it to: implementer, codex:codex-rescue.`. The list leaves out the refused agent itself and any agent that is itself redirected. Other refusals do not mention it. With an empty list, refusals suggest sonnet only.
+When a mode refuses an opus `general-purpose`, `Explore` or `implementer` dispatch, the refusal names the list and Claude can pick one: `Or hand it to: implementer, codex:codex-rescue.`. The list leaves out the refused agent itself and any agent that is itself redirected. Other refusals do not mention it. With an empty list, refusals suggest sonnet only.

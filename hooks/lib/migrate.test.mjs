@@ -11,7 +11,13 @@ const fs = {
   stat: async (p) => ({ isLink: (await fsp.lstat(p)).isSymbolicLink() }),
   list: async (d) => (await fsp.readdir(d, { withFileTypes: true })).map((e) => ({ name: e.name, kind: e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other', isLink: e.isSymbolicLink() })),
   read: (p) => fsp.readFile(p, 'utf8'),
-  write: async (p, t) => { await fsp.mkdir(join(p, '..'), { recursive: true }); await fsp.writeFile(p, t) },
+  write: async (p, t, o) => {
+    await fsp.mkdir(join(p, '..'), { recursive: true })
+    if (o?.ifVersion !== 0) return void (await fsp.writeFile(p, t))
+    if (existsSync(p)) return { isSet: false, version: 1 }
+    await fsp.writeFile(p, t, { flag: 'wx' })
+    return { isSet: true, version: 1 }
+  },
   copy: async (a, b) => { await fsp.mkdir(join(b, '..'), { recursive: true }); await fsp.copyFile(a, b) },
   rename: (a, b) => fsp.rename(a, b),
   remove: async (p) => { const s = await fsp.lstat(p); await (s.isDirectory() ? fsp.rmdir(p) : fsp.unlink(p).catch(() => fsp.rmdir(p))) },
@@ -39,7 +45,7 @@ const CAP = 4 * 1024 * 1024
 const capped = {
   ...fs,
   read: async (p) => { const t = await fs.read(p); if (t.length > CAP) throw new Error('over 4 MiB'); return t },
-  write: async (p, t) => { if (t.length > CAP) throw new Error('over 4 MiB'); return fs.write(p, t) },
+  write: async (p, t, o) => { if (t.length > CAP) throw new Error('over 4 MiB'); return fs.write(p, t, o) },
 }
 
 test('moves the log to the legacy file and removes the legacy dir', async () => {
@@ -145,4 +151,27 @@ test('the old config.json moves into the data dir unchanged; an existing data co
   await fsp.writeFile(`${e.dataDir}/config.json`, '{"mode":"balanced"}')
   assert.equal((await migrateLegacy({ ...e, fs })).config, undefined)
   assert.equal(await fsp.readFile(`${e.dataDir}/config.json`, 'utf8'), '{"mode":"balanced"}')
+})
+
+test('a data config created after the existence check is kept, not replaced', async () => {
+  const d = await setup()
+  await fsp.writeFile(`${d.legacyDir}/config.json`, '{"mode":"strict"}')
+  const dest = `${d.dataDir}/config.json`
+  const racing = {
+    ...fs,
+    exists: async (p) => {
+      const found = existsSync(p)
+      if (p === dest && !found) await fsp.writeFile(dest, '{"mode":"balanced"}')
+      return found
+    },
+  }
+  assert.equal((await migrateLegacy({ ...d, fs: racing })).config, undefined)
+  assert.equal(await fsp.readFile(dest, 'utf8'), '{"mode":"balanced"}')
+})
+
+test('a failed config write keeps the legacy directory', async () => {
+  const d = await setup()
+  const failing = { ...fs, write: async (p, t, o) => { if (o?.ifVersion === 0) throw new Error('locked'); return fs.write(p, t, o) } }
+  await assert.rejects(migrateLegacy({ ...d, fs: failing }))
+  assert.equal(existsSync(`${d.legacyDir}/config.json`), true)
 })

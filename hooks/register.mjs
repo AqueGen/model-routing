@@ -1,6 +1,6 @@
 import { redirectTarget, tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
-import { USER_SOURCES, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
+import { USER_SOURCES, defaultModelFor } from './lib/spawn-default.mjs'
 import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
@@ -48,27 +48,33 @@ async function readConfig($) {
   }
 }
 
-async function saveConfig($, config) {
+async function updateConfig($, change) {
   const file = await configFile($)
   if (!file) return
-  let raw = {}
-  if (await $.fs.exists(file)) {
-    try {
-      raw = JSON.parse((await $.fs.read(file)).replace(/^﻿/, ''))
-    } catch {
-      return
+  for (let tries = 0; tries < 5; tries++) {
+    let raw = {}
+    let version = 0
+    let text = '{}'
+    if (await $.fs.exists(file)) {
+      version = (await $.fs.stat(file)).version
+      text = (await $.fs.read(file)).replace(/^﻿/, '')
+      try {
+        raw = JSON.parse(text)
+      } catch {
+        return
+      }
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
     }
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+    const next = change(parseConfig(text))
+    if (!next) return
+    if ((await $.fs.write(file, JSON.stringify({ ...raw, ...next }, null, 2), { ifVersion: version })).isSet) return
   }
-  await $.fs.write(file, JSON.stringify({ ...raw, ...config }, null, 2))
 }
 
-async function applyAuto($) {
-  if (stats.week == null) return
-  const config = await readConfig($)
-  const target = autoMode(config, stats.week)
-  if (config.isOn && target !== config.mode) await saveConfig($, { ...config, mode: target })
-}
+const applyAuto = ($) => stats.week == null ? undefined : updateConfig($, (c) => {
+  const target = autoMode(c, stats.week)
+  return c.isOn && target !== c.mode ? { ...c, mode: target } : null
+})
 
 const pct = (v) => `${Math.round(v)}%`
 
@@ -78,7 +84,7 @@ async function logSpawn($, entry) {
   const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
   if (!dir) return
   const id = String(entry.tool_use_id).replace(/[^A-Za-z0-9_-]/g, '_')
-  await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts }))
+  await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts, agent: entry.agent }))
 }
 
 export function register(on) {
@@ -89,13 +95,13 @@ export function register(on) {
   })
 
   on('agent.spawn', async ($, e0, next) => {
-    if (e0.resume) return next(e0)
+    if (e0.resume || e0.workflow) return next(e0)
     let e = e0
     let input = e
     let config = defaultConfig()
     try {
       config = await readConfig($)
-      const target = config.isOn && !e.workflow ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
+      const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
       if (target) e = input = { ...e, subagentType: target }
       const seen = sources.get(e.subagentType)
       const source = seen?.size === 1 ? [...seen][0] : undefined
@@ -108,26 +114,24 @@ export function register(on) {
         CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
         CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
       }
-      const unpinned = isUnpinned({ subagentType: e.subagentType, source, userPins: pins })
       const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
       const deny = tagDecision({
         agent: e.subagentType,
         model: e.model,
         text,
-        unpinned,
         config,
         session: e.parentModel,
         env: (env.CLAUDE_CODE_SUBAGENT_MODEL ?? '').trim(),
         envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
       })
       if (deny) return { deny }
-      const model = e.workflow ? null : defaultModelFor({ ...e, source, userPins: pins, env })
+      const model = defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
     if (result?.agentId) types.set(result.agentId, input.subagentType)
-    if (e.workflow || !e.tool_use_id) return result
-    try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now() }) } catch {}
+    if (!e.tool_use_id) return result
+    try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now(), agent: input.subagentType }) } catch {}
     return result
   })
 
@@ -166,7 +170,7 @@ export function register(on) {
           stat: (p) => $.fs.stat(p),
           list: (p) => $.fs.list(p),
           read: (p) => $.fs.read(p),
-          write: (p, t) => $.fs.write(p, t),
+          write: (p, t, o) => (o ? $.fs.write(p, t, o) : $.fs.write(p, t)),
           copy: (a, b) => $.fs.copy(a, b),
           rename: (a, b) => $.fs.rename(a, b),
           remove: (p) => $.fs.remove(p),
@@ -206,7 +210,7 @@ export function register(on) {
       dimColor: !isOn,
       onPress: async () => {
         try {
-          await saveConfig($, change(await readConfig($)))
+          await updateConfig($, change)
           await applyAuto($)
         } catch {}
         refresh($)

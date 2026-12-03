@@ -1283,14 +1283,14 @@ test("--session scopes the main-session denominator per line model", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, id = "toolu_1", spawn, old, env, config } = {}) {
+function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, id = "toolu_1", spawn, old, env, config, spawnAgent } = {}) {
   const cfg = freshConfigDir();
   const data = join(cfg, "plugin-data");
   mkdirSync(join(data, "spawns"), { recursive: true });
   const transcript = join(cfg, "session.jsonl");
   writeFileSync(transcript, JSON.stringify({ model: session }) + "\n");
   if (config) writeFileSync(join(data, "config.json"), JSON.stringify(config));
-  if (spawn) writeFileSync(join(data, "spawns", "toolu_1.json"), JSON.stringify({ model: spawn, ts: Date.now() }));
+  if (spawn) writeFileSync(join(data, "spawns", "toolu_1.json"), JSON.stringify({ model: spawn, ts: Date.now(), ...(spawnAgent ? { agent: spawnAgent } : {}) }));
   for (const [name, ts] of Object.entries(old ?? {})) writeFileSync(join(data, "spawns", name), JSON.stringify({ model: "x", ts }));
   const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: id, tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript, cwd: cfg }), env);
   const log = readFileSync(join(data, "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
@@ -1313,13 +1313,34 @@ test("hook without CLAUDE_PLUGIN_DATA logs nothing", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("a spawn record for the event's tool_use_id sets ran, is consumed, and silences the advice", () => {
+test("a spawn record for the event's tool_use_id sets ran and is consumed; the 0.20.1 warning still reads the original call", () => {
   const r = hook({ spawn: "claude-sonnet-5-5" });
   try {
     assert.equal(r.log[0].ran, "claude-sonnet-5-5");
-    assert.equal(r.out, "");
+    assert.match(r.out, /a bare general-purpose dispatch runs on opus-5-5/);
     assert.deepEqual(readdirSync(join(r.data, "spawns")), []);
   } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("with a spawn record the warning is silenced by bareDispatch off and by exempt", () => {
+  for (const config of [{ bareDispatch: "off" }, { exempt: ["general-purpose"] }]) {
+    const r = hook({ spawn: "claude-sonnet-5-5", config });
+    try { assert.equal(r.out, "", JSON.stringify(config)); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("the spawn record's effective agent is logged and judged for exempt, not the original", () => {
+  const above = { spawn: "claude-opus-4-8", session: "claude-sonnet-5-5", agent: "model-routing:implementer", spawnAgent: "model-routing:reviewer" };
+  const a = hook({ ...above, config: { exempt: ["reviewer"] } });
+  try {
+    assert.equal(a.log[0].agent, "model-routing:reviewer");
+    assert.equal(a.out, "");
+  } finally { rmSync(a.cfg, { recursive: true, force: true }); }
+  const b = hook({ ...above, spawnAgent: undefined, config: { exempt: ["reviewer"] } });
+  try {
+    assert.equal(b.log[0].agent, "model-routing:implementer");
+    assert.match(b.out, /above the session model/);
+  } finally { rmSync(b.cfg, { recursive: true, force: true }); }
 });
 
 test("an unsafe tool_use_id is sanitised the way the mod writes it", () => {

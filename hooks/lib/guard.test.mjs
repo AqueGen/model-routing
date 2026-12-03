@@ -46,6 +46,12 @@ test('implementer and reviewer are gated by bare name', () => {
   assert.equal(typeof r('other:reviewer'), 'string')
 })
 
+test('the opus check covers exactly general-purpose, Explore and implementer, whatever the pin discovery says', () => {
+  const t = (agent, unpinned) => tagDecision({ agent, model: 'opus', text: 'x', unpinned, config: cfg({ mode: 'balanced' }) })
+  for (const agent of ['general-purpose', 'Explore', 'implementer']) assert.match(t(agent, false), /needs a stated reason/)
+  for (const agent of ['Plan', 'claude', 'my-agent']) assert.equal(t(agent, true), null)
+})
+
 test('reviewer needs [final] in economy and strict only', () => {
   for (const mode of ['economy', 'strict']) {
     assert.match(rv('review', { mode }), /\[final\]/)

@@ -52,7 +52,7 @@ Pick effort by task difficulty, not by tier. Do not open an extra review round o
 
 ## Tags (optional guard)
 
-Applies only outside the routing mode `quality` (the default), which the user switches with the band buttons above the prompt. Then a dispatch of an unpinned agent or `model-routing:implementer` on opus or fable needs one of these in the description: `[opus: asked]`, `[opus: retry]`, `[opus: security]`, `[opus: money]`, `[opus: migration]`, `[opus: concurrency]`. A dispatch of `model-routing:reviewer` needs `[final]`; use `task-reviewer` for a per-task review. In `quality` none of this applies; `strict` accepts only security, money and migration.
+Applies only outside the routing mode `quality` (the default), which the user switches with the band buttons above the prompt. Then a dispatch of `general-purpose`, `Explore` or an `implementer` on opus or fable needs one of these in the description: `[opus: asked]`, `[opus: retry]`, `[opus: security]`, `[opus: money]`, `[opus: migration]`, `[opus: concurrency]`. A dispatch of `model-routing:reviewer` needs `[final]`; use `task-reviewer` for a per-task review. In `quality` none of this applies; `strict` accepts only security, money and migration.
 
 ## Rules
 

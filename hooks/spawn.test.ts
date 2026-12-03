@@ -174,6 +174,29 @@ test('quality with bareDispatch deny refuses a bare dispatch', async ($, on) => 
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"quality","bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
 })
 
+test('a workflow spawn is never denied, redirected or defaulted', async ($, on) => {
+  const files = cfg('economy', ',"bareDispatch":"deny","redirect":{"general-purpose":"other"}')
+  const r = await spawn($, on, { workflow: true }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('general-purpose')
+  expect(last.model).toBeUndefined()
+  expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
+})
+
+test('balanced denies an untagged general-purpose opus spawn with no prior offer', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus', offers: [] }, cfg('balanced'))).deny).toMatch(/needs a stated reason/)
+})
+
+test('balanced allows an untagged Plan opus spawn', async ($, on) => {
+  expect((await spawn($, on, { subagentType: 'Plan', model: 'opus' }, cfg('balanced'))).model).toBe('opus')
+})
+
+test('the spawn record carries the redirected agent type', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"redirect":{"implementer":"other-impl"}}' }
+  await spawn($, on, { subagentType: 'model-routing:implementer' }, files)
+  expect(JSON.parse(files[`${DATA}/spawns/tu1.json`]).agent).toBe('other-impl')
+})
+
 test('bareDispatch warn lets the default apply', async ($, on) => {
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"warn"}' })).model).toBe('sonnet')
 })
