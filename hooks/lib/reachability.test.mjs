@@ -24,7 +24,7 @@ function reachable(entry) {
 test('register.mjs reaches lib files, so the walk is not vacuous', () => {
   const files = [...reachable(ENTRY).keys()].map((f) => f.replaceAll('\\', '/'))
   assert.ok(files.some((f) => f.endsWith('/hooks/lib/ledger.mjs')))
-  assert.ok(files.some((f) => f.endsWith('/hooks/lib/config-core.mjs')))
+  assert.ok(files.some((f) => f.endsWith('/hooks/lib/spawn-default.mjs')))
 })
 
 test('no file reachable from register.mjs imports a node: module', () => {

@@ -37,10 +37,13 @@ table and the cost-driven exceptions above need a check on each launch.
 models actually ran. One behavioral note for Opus 5 sessions: the model
 delegates to subagents more readily than its predecessors, which makes
 the conscious-tier rule (explicit `model=` on unpinned dispatches) more
-load-bearing, not less - watch the tier-leak line in the report.
+load-bearing, not less - watch the "Ran ABOVE the session tier" section in the report.
 
-Fallback down the tier ladder when your primary model hits its quota
-(`~/.claude/settings.json`):
+### Built-in settings that help
+
+These are Claude Code's own settings, no plugin involved.
+
+**`fallbackModel`** names models to try when the current one is overloaded or unavailable. It is an array in `~/.claude/settings.json`, holds up to 3 entries, applies for the current turn only, and covers subagents too:
 
 ```json
 {
@@ -48,16 +51,15 @@ Fallback down the tier ladder when your primary model hits its quota
 }
 ```
 
-For sessions that do not need the strongest tier, the built-in hybrid is a
-good lazy default:
+**`/model opusplan`** is the built-in hybrid for sessions that do not need the strongest tier: Opus in plan mode, Sonnet while executing.
 
 ```text
 /model opusplan
 ```
 
-(Opus plans, Sonnet executes - no plugin needed.)
+**`/advisor`** gives you a stronger model at decision points without running it throughout. The harness has a built-in advisor tool - `/advisor opus`, the `advisorModel` setting, or the `--advisor` flag; subagents inherit the advisor. It runs server-side, sees the whole conversation, and Claude decides when to consult it, which makes it the productized form of the advisor pattern this plugin describes. Traps worth knowing: the accepted advisors are listed per model rather than per tier (an Opus 5 or 5.5 session takes Fable or Opus 5+, a Sonnet 5.5 session takes Fable, Opus 5 or later, or Sonnet 5.5, and rejects the Opus 4.7/4.8 and Sonnet 5 advisors a Sonnet 5 session accepts), and Fable as advisor needs Fable access plus, on plans that bill Fable to usage credits, the one-time consent from `/model fable` - before that a saved `"fable"` attaches no advisor and raises no error. Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch; they land in `/usage`. The advisor is not available on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, and it needs a feature flag fetched from Anthropic unless you are on Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed): a session with a variable that turns fetching off, such as `DISABLE_TELEMETRY`, does not have the flag.
 
-For a stronger model at decision points without running it throughout, the harness has a built-in advisor tool - `/advisor opus`, or `"advisorModel": "opus"` in settings. It runs server-side, sees the whole conversation, and Claude decides when to consult it, which makes it the productized form of the advisor pattern this plugin describes. Two traps worth knowing: the accepted advisors are listed per model rather than per tier (an Opus 5 or 5.5 session takes Fable or Opus 5+, a Sonnet 5.5 session takes Fable, Mythos, Opus 5, Opus 5.5 or Sonnet 5.5 and rejects the Opus 4.7/4.8 and Sonnet 5 advisors a Sonnet 5 session accepts), and Fable as advisor needs Fable access plus, on plans that bill Fable to usage credits, the one-time consent from `/model fable` - before that a saved `"fable"` attaches no advisor and raises no error. Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch; they land in `/usage`.
+**A mid-session `/model` switch** changes what bare dispatches inherit, because a subagent's model is resolved when Claude starts it. Pinned agents keep their pin; the automatic default compares against whatever the session model is at that moment.
 
 ### Dynamic workflows
 

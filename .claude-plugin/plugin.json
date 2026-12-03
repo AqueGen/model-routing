@@ -1,7 +1,15 @@
 {
   "name": "model-routing",
-  "description": "Tiered model routing for token economy: every subagent dispatch runs on the cheapest tier and effort its role needs; the plugin adds no dispatches. Ready-made subagents (sonnet scout, implementer, task-reviewer and E2E runner, haiku surveyor, test-runner and verifier, opus reviewer) plus a routing skill and dispatch stats.",
+  "description": "Tiered model routing for token economy: every subagent dispatch runs on the cheapest tier and effort its role needs; the plugin adds no dispatches. Ready-made subagents (sonnet scout, implementer, task-reviewer and E2E runner, haiku surveyor, test-runner, opus reviewer) plus a routing skill and dispatch stats.",
   "version": "0.20.1",
+  "userConfig": {
+    "requireOpusReason": {
+      "type": "boolean",
+      "title": "Require an opus reason",
+      "description": "Deny opus/fable dispatches of unpinned agents and model-routing:implementer without a reason tag, and model-routing:reviewer without [final].",
+      "default": false
+    }
+  },
   "author": {
     "name": "Artem Frolov"
   }

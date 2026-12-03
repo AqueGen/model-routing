@@ -17,15 +17,8 @@ const TIERS_FILE = join(LIB_DIR, "tiers.mjs");
 
 function run(args, configDir, stdin, extraEnv, cwd) {
   return execFileSync(process.execPath, [SCRIPT, ...args].filter(Boolean), {
-    // CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE and
-    // CLAUDE_CODE_EFFORT_LEVEL are blanked by default so a developer's own
-    // overrides cannot leak into the hermetic tests; set any via extraEnv.
-    env: { ...process.env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_SUBAGENT_MODEL: "", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "", CLAUDE_CODE_EFFORT_LEVEL: "", ...(extraEnv ?? {}) },
-    // Default the working directory to the temp config dir, never the directory
-    // the suite happens to run from: the hook reads <cwd>/.claude/settings*.json
-    // for the session effort, so an ambient cwd would let a real settings file
-    // two levels up decide a test outcome. Tests that need a specific project
-    // cascade pass their own cwd.
+    // The subagent env vars are blanked so a developer's own overrides cannot leak into the tests.
+    env: { ...process.env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_PLUGIN_DATA: join(configDir, "plugin-data"), CLAUDE_CODE_SUBAGENT_MODEL: "", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "", ...(extraEnv ?? {}) },
     cwd: cwd ?? configDir,
     input: stdin ?? "",
     encoding: "utf-8",
@@ -37,7 +30,7 @@ function freshConfigDir() {
 }
 
 function writeLog(configDir, entries) {
-  const dir = join(configDir, "model-routing");
+  const dir = join(configDir, "plugin-data");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "dispatches.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
 }
@@ -100,23 +93,6 @@ test("bare pinned agents classify by their frontmatter pin", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("a user agent in <config>/agents with a model and effort pin is not a leak and not inheriting effort", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  mkdirSync(join(cfg, "agents"));
-  writeFileSync(join(cfg, "agents", "my-reviewer.md"), "---\nname: my-reviewer\nmodel: sonnet\neffort: high\n---\nbody\n");
-  writeLog(cfg, [
-    { ts: now, agent: "my-reviewer", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
-    { ts: now, agent: "general-purpose", model: null, session: "claude-opus-5", effort: "high", effortFrom: "default" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Ran cheaper[\s\S]*my-reviewer \(pin=sonnet\)/);
-    assert.match(out, /Tier leaks: 1 of 1 dispatches on agent types with no MODEL pin this plugin knows/);
-    assert.match(out, /Effort: 1 of 2 dispatches ran on an agent type carrying no EFFORT pin/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
 test("a user agent with model: inherit runs the session model even with the env model set", () => {
   const cfg = freshConfigDir();
   const now = Date.now();
@@ -127,199 +103,6 @@ test("a user agent with model: inherit runs the session model even with the env 
     const out = run(["report"], cfg);
     assert.match(out, /Ran at the session tier[\s\S]*\n\s+1  my-helper\n/);
     assert.doesNotMatch(out, /env=sonnet/);
-    assert.match(out, /Tier leaks: 1 of 1 dispatches/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a curated foreign agent pin classifies like a bundled one, not a leak", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  // codex:codex-rescue pins sonnet in its own frontmatter (openai-codex
-  // plugin) - this plugin cannot see that file, but FOREIGN_AGENT_PINS
-  // records it by hand because it was the exact agent causing false leak
-  // warnings before this test existed. A bare dispatch on an opus session
-  // should route down on the strength of that known pin, the same as a
-  // bundled agent, and must not count toward "tier leaks" at all.
-  writeLog(cfg, [
-    { ts: now, agent: "codex:codex-rescue", model: null, session: "claude-opus-5" },
-    // A genuinely unpinned type, for contrast - this one SHOULD leak.
-    { ts: now, agent: "general-purpose", model: null, session: "claude-opus-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /1 of 2 dispatches \(50%\) ran on a lower tier/);
-    assert.match(out, /Ran cheaper[\s\S]*codex:codex-rescue \(pin=sonnet\)/);
-    assert.match(out, /Tier leaks: 1 of 1 dispatches on agent types with no MODEL pin this plugin knows \(100%\)/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a foreign-pinned agent dispatched below its own pin is still called out", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  // Knowing a foreign pin has to cut both ways: if this plugin now credits
-  // codex:codex-rescue with a sonnet pin for the routed-down math, a
-  // dispatch that explicitly overrides it to haiku is undercutting a role
-  // this plugin claims to understand, same as it would flag for its own
-  // reviewer agent.
-  writeLog(cfg, [{ ts: now, agent: "codex:codex-rescue", model: "haiku", session: "claude-opus-5" }]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Ran BELOW the agent's pin[\s\S]*codex:codex-rescue \(model=haiku, pin=sonnet\)/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a dispatch below its agent's pin is called out, not counted as a win", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    // reviewer pins opus and the session IS opus, so haiku undercuts the role by
-    // two tiers. Still cheaper than the session, which is why it would otherwise
-    // have padded the routed-down figure.
-    { ts: now, agent: "model-routing:reviewer", model: "haiku", session: "claude-opus-5" },
-    // implementer pins sonnet: haiku is one tier under.
-    { ts: now, agent: "model-routing:implementer", model: "haiku", session: "claude-opus-5" },
-    // A legitimate cheap dispatch for contrast: unpinned agent, no floor.
-    { ts: now, agent: "general-purpose", model: "haiku", session: "claude-opus-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /2 of the cheaper ones went BELOW their agent's own pin/);
-    // Section-scoped assertions: a [\s\S]* reaching from one heading to the end
-    // of the report would pass with the row in the wrong group, which is the
-    // whole thing under test here.
-    const sect = (title) => out.split(/\n(?=\S.*:$)/m).find((s) => s.startsWith(title)) ?? "";
-    const under = sect("Ran BELOW the agent's pin");
-    assert.match(under, /reviewer \(model=haiku, pin=opus\)/);
-    assert.match(under, /implementer \(model=haiku, pin=sonnet\)/);
-    // The unpinned one stays a legitimate saving, and the undercut roles must NOT
-    // also appear in the win column - no double listing.
-    const cheaper = sect("Ran cheaper");
-    assert.match(cheaper, /general-purpose \(model=haiku\)/);
-    assert.doesNotMatch(cheaper, /reviewer|implementer/);
-    // All three are still cheaper than the session, so the headline does not move
-    // - the annotation qualifies it instead of redefining it.
-    assert.match(out, /3 of 3 dispatches \(100%\) ran on a lower tier/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("an unreadable session model leaves a below-pin dispatch unjudged", () => {
-  const cfg = freshConfigDir();
-  writeLog(cfg, [
-    // Session recorded but on a family this script cannot rank. Judging the
-    // floor against the raw pin would announce a below-pin dispatch in the
-    // headline while the row itself filed under "not tier-comparable" - a claim
-    // with no section under it.
-    { ts: Date.now(), agent: "model-routing:reviewer", model: "haiku", session: "claude-newfamily-1" },
-    // And a pre-0.5.3 entry with no session at all: it may well have been the
-    // correct cap on a haiku session, so it is not a violation either.
-    { ts: Date.now(), agent: "model-routing:reviewer", model: "haiku" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.doesNotMatch(out, /BELOW their agent's own pin/);
-    assert.doesNotMatch(out, /Ran BELOW the agent's pin/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a session below the pin still has a floor of its own", () => {
-  const cfg = freshConfigDir();
-  writeLog(cfg, [
-    // reviewer pins opus, the session is sonnet so the cap is sonnet, and haiku
-    // is under THAT. The session could not afford opus, which is why the wording
-    // claims only that nothing required going under the cap.
-    { ts: Date.now(), agent: "model-routing:reviewer", model: "haiku", session: "claude-sonnet-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /1 of the cheaper ones went BELOW their agent's own pin/);
-    assert.doesNotMatch(out, /the session could afford it/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("an env override is never counted as undercutting the pin", () => {
-  const cfg = freshConfigDir();
-  writeLog(cfg, [
-    // CLAUDE_CODE_SUBAGENT_MODEL ranks BELOW the frontmatter pin since 2.1.251,
-    // so it cannot put a pinned agent under its pin at all: this reviewer ran
-    // opus. Covered indirectly by the env-override test above, but a rule
-    // should carry its own case.
-    { ts: Date.now(), agent: "model-routing:reviewer", env: "haiku", session: "claude-opus-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.doesNotMatch(out, /BELOW/);
-    assert.match(out, /reviewer \(pin=opus\)/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("capping a pin at a cheaper session model is not below-pin", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    // The pins-are-ceilings rule REQUIRES this: reviewer pins opus, the session
-    // is sonnet, so sonnet is the correct dispatch and must not be flagged.
-    { ts: now, agent: "model-routing:reviewer", model: "sonnet", session: "claude-sonnet-5" },
-    // Same for a bare dispatch of a haiku-pinned agent on a haiku session.
-    { ts: now, agent: "model-routing:verifier", model: null, session: "claude-haiku-4-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.doesNotMatch(out, /BELOW their agent's own pin/);
-    assert.doesNotMatch(out, /Ran BELOW the agent's pin/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a bare Explore inherits the session model capped at opus and counts as a leak", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    // Capped at opus under a Fable session: cheaper than the session, still inherited.
-    { ts: now, agent: "Explore", model: null, session: "claude-fable-5-1" },
-    // Uncapped under opus: runs the session model.
-    { ts: now, agent: "Explore", model: null, session: "claude-opus-5" },
-    // A plain env default does not move Explore, so this one inherited too.
-    { ts: now, agent: "Explore", model: null, env: "haiku", session: "claude-opus-5" },
-    // Passing a model is what makes it cheap.
-    { ts: now, agent: "Explore", model: "haiku", session: "claude-opus-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /2 of 4 dispatches \(50%\) ran on a lower tier/);
-    assert.match(out, /Tier leaks: 3 of 4 dispatches on agent types with no MODEL pin this plugin knows \(75%\)/);
-    // The env var decided nothing, so the row must not name it.
-    assert.doesNotMatch(out, /Explore \(env=/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a plain env default does not move Plan, and FORCE alone keeps Explore's cap", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    // Plan inherits uncapped: at the session tier and a leak, whatever env says.
-    { ts: now, agent: "Plan", model: null, env: "haiku", session: "claude-opus-5" },
-    // FORCE with no env model: the session model, but Explore keeps its opus cap.
-    { ts: now, agent: "Explore", model: null, envForce: true, session: "claude-fable-5-1" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /1 of 2 dispatches \(50%\) ran on a lower tier/);
-    assert.match(out, /Ran cheaper[\s\S]*Explore \(forced=session\)[\s\S]*Ran at the session tier[\s\S]*\n\s+1\s+Plan\n/);
-    assert.match(out, /Tier leaks: 1 of 2 dispatches/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("an unpinned agent has no floor to fall below", () => {
-  const cfg = freshConfigDir();
-  writeLog(cfg, [
-    { ts: Date.now(), agent: "general-purpose", model: "haiku", session: "claude-fable-5" },
-    { ts: Date.now(), agent: "Explore", model: null, session: "claude-fable-5" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    // Named rather than a bare /BELOW/, which would pass for the wrong reason if
-    // the section title were reworded.
-    assert.doesNotMatch(out, /BELOW their agent's own pin/);
-    assert.doesNotMatch(out, /Ran BELOW the agent's pin/);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -348,7 +131,7 @@ test("hook mode appends an Agent dispatch entry and ignores other tools", () => 
   try {
     run([], cfg, event("Agent"));
     run([], cfg, event("Bash")); // must be ignored
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n");
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n");
     assert.equal(log.length, 1);
     assert.equal(JSON.parse(log[0]).agent, "model-routing:scout");
   } finally { rmSync(cfg, { recursive: true, force: true }); }
@@ -366,24 +149,19 @@ test("tokens with no transcripts explains where it looked", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("AGENT_PINS mirrors agents/*.md frontmatter, both columns", () => {
+test("AGENT_PINS mirrors agents/*.md frontmatter", () => {
   // The exact drift class 0.7.1 fixes: a pin changed in frontmatter but not
   // in the stats table. Bidirectional deepEqual catches a stale pin, a new
   // agent missing from the table, and an orphaned table entry alike - and it
-  // now covers effort as well as model, because both live in one table.
+  // model column.
   const agentsDir = join(dirname(SCRIPT), "..", "agents");
   const fromFrontmatter = Object.fromEntries(
     readdirSync(agentsDir).filter((f) => f.endsWith(".md")).map((f) => {
       const fm = readFileSync(join(agentsDir, f), "utf-8").match(/^---\r?\n([\s\S]*?)\r?\n---/)[1];
-      return [`model-routing:${f.replace(/\.md$/, "")}`, {
-        model: fm.match(/^model:\s*(\S+)/m)?.[1] ?? null,
-        effort: fm.match(/^effort:\s*(\S+)/m)?.[1] ?? null,
-      }];
+      return [`model-routing:${f.replace(/\.md$/, "")}`, fm.match(/^model:\s*(\S+)/m)?.[1] ?? null];
     }));
   const table = readFileSync(SCRIPT, "utf-8").match(/const AGENT_PINS = \{([\s\S]*?)^\};/m)[1];
-  const pinned = Object.fromEntries(
-    [...table.matchAll(/"([^"]+)":\s*\{\s*model:\s*"([^"]+)",\s*effort:\s*"([^"]+)"\s*\}/g)]
-      .map((m) => [m[1], { model: m[2], effort: m[3] }]));
+  const pinned = Object.fromEntries([...table.matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(pinned, fromFrontmatter);
 });
 
@@ -412,76 +190,13 @@ test("hook mode accepts Task, samples the session model, defaults the agent", ()
     run([], cfg, JSON.stringify({ tool_name: "Task", tool_input: { subagent_type: "model-routing:scout" }, transcript_path: sess }));
     run([], cfg, JSON.stringify({ tool_name: "Agent" })); // no tool_input at all
     run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "x" }, transcript_path: bedrock }));
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log.length, 3);
     assert.equal(log[0].agent, "model-routing:scout");
     assert.equal(log[0].session, "claude-opus-4-8");
     assert.equal(log[1].agent, "general-purpose");
     // Vendor prefix (Bedrock/Vertex) is accepted, capture starts at claude-.
     assert.equal(log[2].session, "claude-opus-4-8-v1");
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("hook logs an effort param and the report counts it instead of calling it inherited", () => {
-  const cfg = freshConfigDir();
-  const sess = join(cfg, "fake-session.jsonl");
-  writeFileSync(sess, '{"model":"claude-opus-5-5"}\n');
-  try {
-    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:reviewer", effort: "high" }, transcript_path: sess }));
-    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "general-purpose", model: "sonnet", effort: "low" }, transcript_path: sess }));
-    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "general-purpose", model: "sonnet" }, transcript_path: sess }));
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
-    assert.equal(log[0].effortParam, "high");
-    assert.equal(log[1].effortParam, "low");
-    assert.equal(log[2].effortParam, null);
-    const out = run(["report"], cfg);
-    assert.match(out, /Passed an `effort` param: .*1 model-routing:reviewer effort=high/);
-    assert.match(out, /Effort: 1 of 3 dispatches .* and passed no `effort` param the Agent tool applies, and so inherited/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("hook records no effort param for a fork or a value outside the effort ladder", () => {
-  const cfg = freshConfigDir();
-  const sess = join(cfg, "fake-session.jsonl");
-  writeFileSync(sess, '{"model":"claude-opus-5-5"}\n');
-  const efforts = [{ toString: 1 }, ["high"], true, 5, "bogus", ""];
-  try {
-    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "fork", effort: "low" }, transcript_path: sess }));
-    for (const effort of efforts) run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "general-purpose", model: "sonnet", effort }, transcript_path: sess }));
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
-    assert.equal(log.length, efforts.length + 1);
-    for (const e of log) assert.equal(e.effortParam, null);
-    assert.doesNotMatch(run(["report"], cfg), /Passed an `effort` param/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("report survives junk effortParam values already in the log and ignores a fork's", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    { ts: now, agent: "general-purpose", model: "sonnet", session: "claude-opus-5-5", effort: "medium", effortFrom: "settings", effortParam: { toString: 1 } },
-    { ts: now, agent: "fork", session: "claude-opus-5-5", effort: "medium", effortFrom: "settings", effortParam: "low" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Effort: 2 of 2 dispatches/);
-    assert.doesNotMatch(out, /Passed an `effort` param|\[object Object\]/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("report keeps the unrecorded-param caveat for entries logged before the param was recorded", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  const base = { ts: now, agent: "general-purpose", model: "sonnet", session: "claude-opus-5-5", effort: "medium", effortFrom: "settings" };
-  writeLog(cfg, [base, { ...base, effortParam: null }]);
-  try {
-    assert.match(run(["report"], cfg), /Effort: 2 of 2 dispatches .* unless the dispatch passed an `effort` param, which this log does not record for 1 of them \(logged before it did\)\./);
-    writeLog(cfg, [base, base, { ...base, effortParam: "low" }]);
-    const mixed = run(["report"], cfg);
-    assert.match(mixed, /Effort: 2 of 3 dispatches .* which this log does not record for all 2 of them \(logged before it did\)\./);
-    assert.match(mixed, /Passed an `effort` param: 1 general-purpose effort=low\./);
-    writeLog(cfg, [base]);
-    assert.match(run(["report"], cfg), /Effort: 1 of 1 dispatches .* unless the dispatch passed an `effort` param, which this log does not record\. /);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -496,11 +211,11 @@ test("hook prunes entries past 30d retention and keeps fresh ones", () => {
   const event = JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "new" } });
   try {
     run([], cfg, event);
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log.length, 2); // 31d-old pruned; recent + newly appended survive
     assert.ok(log.every((e) => e.ts >= now - 30 * DAY));
     run([], cfg, event); // fresh head: append only, nothing rewritten away
-    assert.equal(readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").length, 3);
+    assert.equal(readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").length, 3);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -516,28 +231,6 @@ test("stats one-liner: today count, and --ago suppressing 'today'", () => {
     assert.equal(run(["stats"], cfg), "routed-down: 1 today · 2 7d");
     const past = run(["stats", "--days", "7", "--ago", "1"], cfg);
     assert.equal(past, "routed-down: 1 7d ending 1d ago");
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("tier-leak section: rate line and bundled-only absence", () => {
-  const now = Date.now();
-  const mk = (bare, explicit) => {
-    const cfg = freshConfigDir();
-    writeLog(cfg, [
-      ...Array.from({ length: bare }, () => ({ ts: now, agent: "general-purpose", session: "claude-opus-4-8" })),
-      ...Array.from({ length: explicit }, () => ({ ts: now, agent: "general-purpose", model: "sonnet", session: "claude-opus-4-8" })),
-    ]);
-    return cfg;
-  };
-  let cfg = mk(1, 4); // 20%
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Tier leaks: 1 of 5 dispatches on agent types with no MODEL pin this plugin knows \(20%\)/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-  cfg = freshConfigDir(); // bundled-only log: no unpinned dispatches, no section
-  writeLog(cfg, [{ ts: now, agent: "model-routing:scout", session: "claude-opus-4-8" }]);
-  try {
-    assert.ok(!run(["report"], cfg).includes("Tier leaks"));
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -616,7 +309,7 @@ test("hook records the LAST model in the transcript, not the first", () => {
   writeFileSync(sess, '{"model":"claude-opus-4-8"}\n{"model":"claude-sonnet-5"}\n');
   try {
     run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "x" }, transcript_path: sess }));
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log[0].session, "claude-sonnet-5");
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
@@ -704,7 +397,7 @@ test("CLAUDE_CODE_SUBAGENT_MODEL override is recorded and is a default below the
   const event = JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:reviewer" } });
   try {
     run([], cfg, event, { CLAUDE_CODE_SUBAGENT_MODEL: "sonnet" });
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log[0].env, "sonnet");
   } finally { rmSync(cfg, { recursive: true, force: true }); }
   // Since 2.1.251 the pin outranks the variable: from an opus session this
@@ -717,20 +410,13 @@ test("CLAUDE_CODE_SUBAGENT_MODEL override is recorded and is a default below the
     assert.match(out, /reviewer \(pin=opus\)/);
     assert.ok(!out.includes("env=sonnet"));
   } finally { rmSync(cfg2, { recursive: true, force: true }); }
-  // A bare general-purpose dispatch under an env override did NOT inherit
-  // the session model - it must not count as a tier leak.
-  const cfg3 = freshConfigDir();
-  writeLog(cfg3, [{ ts: Date.now(), agent: "general-purpose", model: null, env: "sonnet", session: "claude-opus-4-8" }]);
-  try {
-    assert.match(run(["report"], cfg3), /Tier leaks: 0 of 1 dispatches on agent types with no MODEL pin this plugin knows/);
-  } finally { rmSync(cfg3, { recursive: true, force: true }); }
 });
 
 test("CLAUDE_CODE_SUBAGENT_MODEL=inherit is the same as unset", () => {
   const cfg = freshConfigDir();
   try {
     run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:reviewer" } }), { CLAUDE_CODE_SUBAGENT_MODEL: "inherit" });
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log[0].env, undefined);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
@@ -739,7 +425,7 @@ test("CLAUDE_CODE_SUBAGENT_MODEL_FORCE is recorded on its own and overrules the 
   const cfg = freshConfigDir();
   try {
     run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:reviewer" } }), { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" });
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const log = readFileSync(join(cfg, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(log[0].envForce, true);
     assert.equal(log[0].env, undefined);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
@@ -769,7 +455,7 @@ test("CLAUDE_CODE_SUBAGENT_MODEL_FORCE is recorded on its own and overrules the 
     const cfg3 = freshConfigDir();
     try {
       run([], cfg3, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:reviewer" } }), { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: off });
-      const log = readFileSync(join(cfg3, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+      const log = readFileSync(join(cfg3, "plugin-data", "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
       assert.equal(log[0].envForce, undefined);
       assert.equal(log[0].env, undefined);
     } finally { rmSync(cfg3, { recursive: true, force: true }); }
@@ -964,364 +650,6 @@ test("lines of one message straddling the window boundary count once, in the win
 });
 
 
-// Effort has three sources with a precedence between them, so these tests pin
-// every rung: a temp CLAUDE_CONFIG_DIR for the user file, a temp cwd for the two
-// project files, and an explicit env var for the override. Nothing here may read
-// the directory the suite happens to run from - run() defaults cwd to the temp
-// config dir for exactly that reason.
-function freshCwd() {
-  return mkdtempSync(join(tmpdir(), "mr-cwd-"));
-}
-
-function logEntries(cfg) {
-  return readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8")
-    .split("\n").filter(Boolean).map((l) => JSON.parse(l));
-}
-
-// One dispatch through the hook, returning the logged entry. `settings` maps a
-// rung to its JSON: "user" -> <cfg>/settings.json, "project" ->
-// <cwd>/.claude/settings.json, "local" -> <cwd>/.claude/settings.local.json; a
-// string value is written verbatim so a rung can hold unparseable content.
-// sessionModel defaults to a supported model so the precedence cases exercise
-// the real clamp path - with no model the clamp cannot run and every one of them
-// would assert against an early return instead. Pass null to test that.
-function dispatchWithSettings({ settings = {}, env, sessionModel = "claude-opus-5" }) {
-  const cfg = freshConfigDir();
-  const cwd = freshCwd();
-  const write = (p, v) => writeFileSync(p, typeof v === "string" ? v : JSON.stringify(v));
-  try {
-    if (settings.user !== undefined) write(join(cfg, "settings.json"), settings.user);
-    if (settings.project !== undefined || settings.local !== undefined) mkdirSync(join(cwd, ".claude"), { recursive: true });
-    if (settings.project !== undefined) write(join(cwd, ".claude", "settings.json"), settings.project);
-    if (settings.local !== undefined) write(join(cwd, ".claude", "settings.local.json"), settings.local);
-    const event = { tool_name: "Agent", tool_input: { subagent_type: "x" }, cwd };
-    if (sessionModel) {
-      const sess = join(cfg, "sess.jsonl");
-      writeFileSync(sess, JSON.stringify({ message: { model: sessionModel } }) + "\n");
-      event.transcript_path = sess;
-    }
-    run([], cfg, JSON.stringify(event), env);
-    return logEntries(cfg)[0];
-  } finally {
-    rmSync(cfg, { recursive: true, force: true });
-    rmSync(cwd, { recursive: true, force: true });
-  }
-}
-
-test("hook records the session effort from the user settings file", () => {
-  const e = dispatchWithSettings({ settings: { user: { effortLevel: "high" } } });
-  assert.equal(e.effort, "high");
-  assert.equal(e.effortFrom, "settings");
-});
-
-test("the project settings file outranks the user one for effort", () => {
-  // The middle rung: without a test here, dropping or misordering it passes.
-  const e = dispatchWithSettings({ settings: { user: { effortLevel: "high" }, project: { effortLevel: "medium" } } });
-  assert.equal(e.effort, "medium");
-});
-
-test("the local settings file outranks the project one for effort", () => {
-  const e = dispatchWithSettings({ settings: { project: { effortLevel: "medium" }, local: { effortLevel: "low" } } });
-  assert.equal(e.effort, "low");
-});
-
-test("CLAUDE_CODE_EFFORT_LEVEL overrides every settings rung", () => {
-  // The env var wins in Claude Code, so reporting the settings value would name
-  // an effort the session did not run on.
-  const e = dispatchWithSettings({
-    settings: { user: { effortLevel: "high" }, local: { effortLevel: "high" } },
-    env: { CLAUDE_CODE_EFFORT_LEVEL: "low" },
-  });
-  assert.equal(e.effort, "low");
-  assert.equal(e.effortFrom, "env");
-});
-
-test("max is accepted from the env var but rejected from a settings file", () => {
-  // Settings reject max as session-only; the env var accepts it.
-  const fromEnv = dispatchWithSettings({ env: { CLAUDE_CODE_EFFORT_LEVEL: "max" } });
-  assert.equal(fromEnv.effort, "max");
-  const fromSettings = dispatchWithSettings({ settings: { user: { effortLevel: "max" } } });
-  assert.equal("effort" in fromSettings, false);
-});
-
-test("ultracode is accepted from no source", () => {
-  // It is a Claude Code setting, not a model effort level: the persisted key
-  // and the env var both reject it, so it must never appear as a level.
-  assert.equal("effort" in dispatchWithSettings({ env: { CLAUDE_CODE_EFFORT_LEVEL: "ultracode" } }), false);
-  assert.equal("effort" in dispatchWithSettings({ settings: { user: { effortLevel: "ultracode" } } }), false);
-});
-
-test("a model the docs list as having no effort support gets no level", () => {
-  // The support table is an enumeration, not a version threshold: Haiku 4.5 is
-  // absent from it, and claude-3-5-sonnet ranks fine under TIER_PATTERNS while
-  // predating adaptive reasoning entirely. Neither may be handed a default, and
-  // neither may be handed a configured level as though it had run.
-  const haiku = dispatchWithSettings({ sessionModel: "claude-haiku-4-5" });
-  assert.equal("effort" in haiku, false);
-  const old = dispatchWithSettings({ sessionModel: "claude-3-5-sonnet-20241022", settings: { user: { effortLevel: "high" } } });
-  assert.equal("effort" in old, false);
-});
-
-test("a level the model does not support is recorded as the level that ran", () => {
-  // "xhigh runs as high on Opus 4.6" - so logging xhigh there would name an
-  // effort the session never used.
-  const clamped = dispatchWithSettings({ settings: { user: { effortLevel: "xhigh" } }, sessionModel: "claude-opus-4-6" });
-  assert.equal(clamped.effort, "high");
-  assert.equal(clamped.effortFrom, "settings");
-  // Control: the same level on a model that does support it is untouched.
-  const kept = dispatchWithSettings({ settings: { user: { effortLevel: "xhigh" } }, sessionModel: "claude-opus-5" });
-  assert.equal(kept.effort, "xhigh");
-});
-
-test("CLAUDE_CODE_EFFORT_LEVEL=auto records the model default, not the settings value", () => {
-  const e = dispatchWithSettings({
-    settings: { user: { effortLevel: "low" } },
-    env: { CLAUDE_CODE_EFFORT_LEVEL: "auto" },
-    sessionModel: "claude-opus-5",
-  });
-  assert.equal(e.effort, "high");
-  assert.equal(e.effortFrom, "default");
-});
-
-test("an unset effortLevel records the documented model default", () => {
-  // The most common configuration of all: nothing set anywhere. Omitting it
-  // left the report blank for most users.
-  const opus5 = dispatchWithSettings({ sessionModel: "claude-opus-5" });
-  assert.equal(opus5.effort, "high");
-  assert.equal(opus5.effortFrom, "default");
-  // Claude Code's defaults, not the API's: Opus 5.5 medium, Opus 4.7 xhigh.
-  const opus55 = dispatchWithSettings({ sessionModel: "claude-opus-5-5" });
-  assert.equal(opus55.effort, "medium");
-  assert.equal(opus55.effortFrom, "default");
-  const opus47 = dispatchWithSettings({ sessionModel: "claude-opus-4-7" });
-  assert.equal(opus47.effort, "xhigh");
-  assert.equal(opus47.effortFrom, "default");
-  const auto55 = dispatchWithSettings({ sessionModel: "claude-opus-5-5", env: { CLAUDE_CODE_EFFORT_LEVEL: "auto" } });
-  assert.equal(auto55.effort, "medium");
-  // Sonnet 5.5 defaults to medium in Claude Code too, while Sonnet 5 stays at
-  // high: the two share a family and a price row, not a default.
-  const sonnet55 = dispatchWithSettings({ sessionModel: "claude-sonnet-5-5" });
-  assert.equal(sonnet55.effort, "medium");
-  assert.equal(sonnet55.effortFrom, "default");
-  const sonnet5 = dispatchWithSettings({ sessionModel: "claude-sonnet-5" });
-  assert.equal(sonnet5.effort, "high");
-  const haiku55 = dispatchWithSettings({ sessionModel: "claude-haiku-5-5" });
-  assert.equal(haiku55.effort, "medium");
-  assert.equal(haiku55.effortFrom, "default");
-  // Fable 5.2 joins the medium group in Claude Code; Fable 5.1 stays at high.
-  const fable52 = dispatchWithSettings({ sessionModel: "claude-fable-5-2" });
-  assert.equal(fable52.effort, "medium");
-  assert.equal(fable52.effortFrom, "default");
-  const fable51 = dispatchWithSettings({ sessionModel: "claude-fable-5-1" });
-  assert.equal(fable51.effort, "high");
-});
-
-test("haiku-5.5 supports the full effort ladder, unlike haiku-4.5", () => {
-  const xhigh = dispatchWithSettings({ sessionModel: "claude-haiku-5-5", settings: { project: { effortLevel: "xhigh" } } });
-  assert.equal(xhigh.effort, "xhigh");
-  assert.equal(xhigh.effortFrom, "settings");
-  const max = dispatchWithSettings({ sessionModel: "claude-haiku-5-5", env: { CLAUDE_CODE_EFFORT_LEVEL: "max" } });
-  assert.equal(max.effort, "max");
-});
-
-test("the effort footer names the same per-model defaults the log records", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    { ts: now, agent: "general-purpose", model: "sonnet", session: "claude-sonnet-5-5", effort: "medium", effortFrom: "default" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    // The footer explains where a recorded level came from; a model missing
-    // from it contradicts the level printed above it.
-    assert.match(out, /the model default \(medium on Fable 5\.2, Opus 5\.5, Sonnet 5\.5 and Haiku 5\.5, xhigh on Opus 4\.7, high elsewhere\)/);
-    // The sentence above it promises what a pin buys; an unconditional claim
-    // there is wrong for a haiku agent and for a session already at the pin.
-    assert.match(out, /can buy a cheaper model tier and, where that model supports effort and the pinned level is lower than the one it would otherwise inherit, a lower effort too/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a user-file top-level effortLevel reaches neither Opus 5.5 nor Sonnet 5.5, a project one does", () => {
-  const user = dispatchWithSettings({ sessionModel: "claude-opus-5-5", settings: { user: { effortLevel: "high" } } });
-  assert.equal(user.effort, "medium");
-  assert.equal(user.effortFrom, "default");
-  const project = dispatchWithSettings({ sessionModel: "claude-opus-5-5", settings: { project: { effortLevel: "low" } } });
-  assert.equal(project.effort, "low");
-  assert.equal(project.effortFrom, "settings");
-  const opus5 = dispatchWithSettings({ sessionModel: "claude-opus-5", settings: { user: { effortLevel: "low" } } });
-  assert.equal(opus5.effort, "low");
-  // "Opus 5.5 and models released after it" covers Sonnet 5.5; Sonnet 5 still
-  // reads the same key.
-  const sonnet55 = dispatchWithSettings({ sessionModel: "claude-sonnet-5-5", settings: { user: { effortLevel: "high" } } });
-  assert.equal(sonnet55.effort, "medium");
-  assert.equal(sonnet55.effortFrom, "default");
-  const sonnet5 = dispatchWithSettings({ sessionModel: "claude-sonnet-5", settings: { user: { effortLevel: "low" } } });
-  assert.equal(sonnet5.effort, "low");
-  // Fable 5.2 shipped after Opus 5.5; the docs name Fable 5.1 among the models
-  // the key still reaches.
-  const fable52 = dispatchWithSettings({ sessionModel: "claude-fable-5-2", settings: { user: { effortLevel: "high" } } });
-  assert.equal(fable52.effort, "medium");
-  assert.equal(fable52.effortFrom, "default");
-  const fable51 = dispatchWithSettings({ sessionModel: "claude-fable-5-1", settings: { user: { effortLevel: "low" } } });
-  assert.equal(fable51.effort, "low");
-  // The exemption is the user file's top-level key only: a per-model entry in
-  // the same file, and a project file, still decide Sonnet 5.5.
-  const saved = dispatchWithSettings({
-    sessionModel: "claude-sonnet-5-5",
-    settings: { user: { effortLevel: "high", modelSettings: { "claude-sonnet-5-5": { effortLevel: "low" } } } },
-  });
-  assert.equal(saved.effort, "low");
-  assert.equal(saved.effortFrom, "settings");
-  const project55 = dispatchWithSettings({ sessionModel: "claude-sonnet-5-5", settings: { project: { effortLevel: "xhigh" } } });
-  assert.equal(project55.effort, "xhigh");
-  // A dated id is the same model to every table here. The `[1m]` form never
-  // reaches them: MODEL_RE reads the id out of the transcript and stops at the
-  // bracket, so only the settings side (canonicalModel) ever sees that suffix.
-  const datedSonnet5 = dispatchWithSettings({ sessionModel: "claude-sonnet-5-20260601" });
-  assert.equal(datedSonnet5.effort, "high");
-});
-
-test("a level saved for the model in modelSettings outranks effortLevel in the same file", () => {
-  const e = dispatchWithSettings({
-    sessionModel: "claude-opus-5-5",
-    settings: { user: { effortLevel: "low", modelSettings: { "claude-opus-5-5": { effortLevel: "xhigh" } } } },
-  });
-  assert.equal(e.effort, "xhigh");
-  assert.equal(e.effortFrom, "settings");
-  // Another model's entry is not this session's level.
-  const other = dispatchWithSettings({
-    sessionModel: "claude-opus-5",
-    settings: { user: { effortLevel: "low", modelSettings: { "claude-opus-5-5": { effortLevel: "xhigh" } } } },
-  });
-  assert.equal(other.effort, "low");
-  // Across files the higher-precedence file decides, whichever key it holds.
-  const cross = dispatchWithSettings({
-    sessionModel: "claude-opus-5-5",
-    settings: { user: { modelSettings: { "claude-opus-5-5": { effortLevel: "xhigh" } } }, project: { effortLevel: "low" } },
-  });
-  assert.equal(cross.effort, "low");
-});
-
-test("no default is invented for a model absent from the support table", () => {
-  // Named for the gate that actually fires: effort SUPPORT, not rankability.
-  // An unknown family fails both tests, which is why the claude-3-5-sonnet case
-  // above is the one that discriminates between them.
-  const e = dispatchWithSettings({ sessionModel: "claude-zephyr-1" });
-  assert.equal("effort" in e, false);
-});
-
-test("every model in the effort table is rankable by the tier table", () => {
-  // A model with effort support and no tier would be excluded from the
-  // routed-down math while still reporting an effort.
-  const { src, rows } = assertRankable("EFFORT_SUPPORT", 6);
-  // Every level named in a support row must exist on the ladder clampEffort
-  // walks: a stray one would pass `levels.includes` and then fall out of the
-  // downward walk silently, since indexOf returns -1 for it.
-  const ladder = new Set([...src.match(/const EFFORT_LADDER = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]));
-  for (const level of [...rows.matchAll(/"([^"]+)"/g)].map((m) => m[1])) {
-    assert.ok(ladder.has(level), `${level} is in EFFORT_SUPPORT but not on EFFORT_LADDER`);
-  }
-});
-
-test("an effort value outside the ladder is ignored rather than logged", () => {
-  // A typo or a future level must not become a fabricated data point.
-  const e = dispatchWithSettings({ settings: { user: { effortLevel: "turbo" } } });
-  assert.equal("effort" in e, false);
-});
-
-test("a bad value stops the walk instead of falling through to the next rung", () => {
-  // Falling through would log the user-level "high" for a session whose local
-  // file tried to set something else: a wrong data point replacing a missing
-  // one. The harness would not have read past that rung either.
-  const e = dispatchWithSettings({
-    settings: { user: { effortLevel: "high" }, local: { effortLevel: "turbo" } },
-    sessionModel: "claude-opus-5",
-  });
-  assert.equal("effort" in e, false);
-});
-
-test("a malformed settings file defers to the next rung", () => {
-  // A file the harness cannot parse is ignored wholesale, so the next rung
-  // decides - unlike a parseable file carrying a bad value.
-  const e = dispatchWithSettings({ settings: { user: { effortLevel: "medium" }, local: "{ not json" } });
-  assert.equal(e.effort, "medium");
-});
-
-test("nothing is recorded when the session model could not be read", () => {
-  // The clamp needs the model: the same configured level means different things
-  // on different models, and on Haiku 4.5 it means nothing at all. So an
-  // unreadable session model records no effort rather than the configured value,
-  // matching how the rest of the report excludes an unknown session.
-  const fromSettings = dispatchWithSettings({ settings: { user: { effortLevel: "high" } }, sessionModel: null });
-  assert.equal("effort" in fromSettings, false);
-  const fromEnv = dispatchWithSettings({ env: { CLAUDE_CODE_EFFORT_LEVEL: "max" }, sessionModel: null });
-  assert.equal("effort" in fromEnv, false);
-});
-
-test("report separates inherited effort from pinned, and flags inferred levels", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    { ts: now, agent: "general-purpose", model: "sonnet", session: "claude-opus-5", effort: "high", effortFrom: "settings" },
-    { ts: now, agent: "general-purpose", model: "haiku", session: "claude-opus-5", effort: "high", effortFrom: "default" },
-    // Frontmatter-pinned: carries its own effort, so it never inherits. Two of
-    // them, both on the model default, so a count scoped to the whole
-    // population instead of the inherited subset would print 3 of these under a
-    // total of 2 - the fixture has to be able to tell those apart.
-    { ts: now, agent: "model-routing:scout", session: "claude-opus-5", effort: "high", effortFrom: "default" },
-    { ts: now, agent: "model-routing:reviewer", session: "claude-opus-5", effort: "high", effortFrom: "default" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Effort: 2 of 4 dispatches ran on an agent type carrying no EFFORT pin this plugin knows about/);
-    assert.match(out, /\(2 at high\)/);
-    // An inferred default must never read as an observed setting, and the count
-    // must be the inherited subset - 1 here, not the 3 in the whole population.
-    assert.match(out, /1 of these levels are the documented model default rather than an observed setting/);
-    // The source order and the invisible-change limit are stated, not implied.
-    assert.match(out, /CLAUDE_CODE_EFFORT_LEVEL, then the level saved for the model in modelSettings or a settings effortLevel, then the model default \(medium on Fable 5\.2, Opus 5\.5/);
-    assert.match(out, /an agent from another plugin or a project's \.claude\/agents may pin its own effort/i);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("report collapses the effort section to one line when nothing inherited", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    { ts: now, agent: "model-routing:scout", session: "claude-fable-5-1", effort: "high", effortFrom: "settings" },
-    { ts: now, agent: "model-routing:test-runner", session: "claude-fable-5-1", effort: "high", effortFrom: "default" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /^Effort: all 2 dispatches ran on agent types that pin their own effort\.$/m);
-    assert.doesNotMatch(out, /Source order is|documented model default rather than/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("report lists effort params in the one-line branch and without a session effort", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    { ts: now, agent: "model-routing:reviewer", session: "claude-opus-5-5", effort: "medium", effortFrom: "settings" },
-    { ts: now, agent: "model-routing:reviewer", session: "claude-opus-5-5", effort: "medium", effortFrom: "settings", effortParam: "high" },
-    { ts: now, agent: "general-purpose", model: "sonnet", session: "claude-haiku-4-5", effortParam: "low" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /^Effort: all 2 dispatches ran on an agent type that pins its own effort or passed an `effort` param\.$/m);
-    assert.match(out, /Passed an `effort` param: .*1 model-routing:reviewer effort=high/);
-    assert.match(out, /Passed an `effort` param: .*1 general-purpose effort=low/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("report omits the effort section when no entry recorded one", () => {
-  const cfg = freshConfigDir();
-  writeLog(cfg, [{ ts: Date.now(), agent: "general-purpose", model: "sonnet", session: "claude-opus-5" }]);
-  try {
-    assert.doesNotMatch(run(["report"], cfg), /^Effort:/m);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
 test("tokens falls back to the transcript tail when the head names no model", () => {
   const cfg = freshConfigDir();
   const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
@@ -1443,9 +771,6 @@ test("a dated fable-5 id is not mistaken for fable-5.2", () => {
   try {
     assert.match(run(["tokens"], cfg), /as it ran\s+\$2\.00/);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
-  const dated = dispatchWithSettings({ sessionModel: "claude-fable-5-20260415", settings: { user: { effortLevel: "low" } } });
-  assert.equal(dated.effort, "low");
-  assert.equal(dispatchWithSettings({ sessionModel: "claude-fable-5-20260415" }).effort, "high");
 });
 
 // Haiku 5.5 bills each request on the $0.10/$0.50 card up to 100K prompt tokens
@@ -1643,27 +968,6 @@ test("the not-comparable note names the unreadable-session cause, not just the t
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("tier leaks leave out dispatches whose session cannot be ranked", () => {
-  const cfg = freshConfigDir();
-  const now = Date.now();
-  writeLog(cfg, [
-    // The one answerable case: unpinned, bare, strong session. A leak.
-    { ts: now, agent: "general-purpose", session: "claude-opus-5" },
-    // Session on a family TIER_PATTERNS cannot rank. `?? 0` used to call that
-    // the cheapest tier there is, so this counted as a clean non-leak and
-    // diluted the rate - a false negative, in the flattering direction.
-    { ts: now, agent: "general-purpose", session: "claude-zephyr-9" },
-    // No session recorded at all: can never be a leak, so it has no business
-    // sitting in the denominator either.
-    { ts: now, agent: "general-purpose" },
-  ]);
-  try {
-    const out = run(["report"], cfg);
-    assert.match(out, /Tier leaks: 1 of 1 dispatches on agent types with no MODEL pin this plugin knows \(100%\)/);
-    assert.match(out, /2 unpinned dispatch\(es\) left out/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
 test("a mixed row counts out of the judged entries, not the raw total", () => {
   const cfg = freshConfigDir();
   const now = Date.now();
@@ -1717,15 +1021,6 @@ test("an unpriceable SESSION model is declared as such, not as an unpriced agent
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("a model in the tier table also has an effort row", () => {
-  // mythos-5 was priced and rankable but absent from EFFORT_SUPPORT, so a
-  // session on it recorded no effort at all - the one direction the table-
-  // consistency test does not cover, since it only walks effort/price -> tier.
-  const e = dispatchWithSettings({ sessionModel: "claude-mythos-5" });
-  assert.equal(e.effort, "high");
-  assert.equal(e.effortFrom, "default");
-});
-
 const manifestVersion = () =>
   JSON.parse(
     readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".claude-plugin", "plugin.json"), "utf-8")
@@ -1766,7 +1061,7 @@ test("an unreadable manifest costs the stamp, not the report", () => {
   writeLog(cfg, [{ ts: Date.now(), agent: "general-purpose", model: "sonnet", session: "claude-opus-5" }]);
   try {
     const out = execFileSync(process.execPath, [script, "report"], {
-      env: { ...process.env, CLAUDE_CONFIG_DIR: cfg, CLAUDE_CODE_SUBAGENT_MODEL: "", CLAUDE_CODE_EFFORT_LEVEL: "" },
+      env: { ...process.env, CLAUDE_CONFIG_DIR: cfg, CLAUDE_PLUGIN_DATA: join(cfg, "plugin-data"), CLAUDE_CODE_SUBAGENT_MODEL: "" },
       cwd: cfg,
       encoding: "utf-8",
     });
@@ -1800,76 +1095,6 @@ test("tokens attributes volume to the agent type that ran it", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-test("below-pin volume is judged on the model the transcript actually ran", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // reviewer pins opus; this one ran sonnet under an opus session - the pin was
-  // undercut, and the sidecar's own `model` field is not what decides that.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-sonnet-5", 4000) + "\n");
-  metaFor(dir, "a", "model-routing:reviewer", "sonnet");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Below the agent's own pin: 4k \(100% of the volume seen here\) - model-routing:reviewer 4k/);
-    assert.doesNotMatch(out, /Inherited the session model bare/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a bare Explore capped at opus under Fable is bare inheritance, not a routing choice", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-opus-5", 4000) + "\n");
-  metaFor(dir, "a", "Explore");
-  // The same run under an explicit model= is a choice and stays out of the callout.
-  writeFileSync(join(dir, "agent-b.jsonl"), usageLine("claude-opus-5", 2000) + "\n");
-  metaFor(dir, "b", "general-purpose", "opus");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Inherited the session model bare: 4k \(67% of the volume seen here\) - Explore 4k\./);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("from a fable-5.2 session, opus-5 cache reads are named and opus-5.5 ones are not", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-2"}\n');
-  // 10M cache reads: opus-5 at 0.1x of $5 = $5.00 vs fable-5.2 at 0.025x of $8 = $2.00;
-  // opus-5.5 at 0.05x of $4 = $2.00 ties the session and is not named.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "model-routing:implementer", "opus");
-  writeFileSync(join(dir, "agent-b.jsonl"), costLine("claude-opus-5-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "b", "model-routing:reviewer");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /model-routing:implementer on opus-5 from fable-5-2 \$5\.00 vs \$2\.00/);
-    assert.doesNotMatch(out, /on opus-5-5 from fable-5-2/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a routed-down agent priced above its session model is named with both amounts", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // 10M cache reads: opus-5 at 0.1x of $5 = $5.00, fable-5.1 at 0.025x of $10 = $2.50.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "model-routing:implementer", "opus");
-  // Base input: haiku $1.00 against fable $10.00 - cheaper, so never named.
-  writeFileSync(join(dir, "agent-b.jsonl"), costLine("claude-haiku-4-5", { input: 1e6 }) + "\n");
-  metaFor(dir, "b", "model-routing:test-runner");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Routed down but priced higher than the same tokens on the session model: model-routing:implementer on opus-5 from fable-5-1 \$5\.00 vs \$2\.50 \(cache reads \$0\.50 vs \$0\.25 per MTok\)\./);
-    assert.match(out, /model-routing:implementer: the model= on these dispatches cost more than model=<session model> would have/);
-    assert.doesNotMatch(out, /evidence for revisiting that pin/);
-    assert.doesNotMatch(out, /test-runner on/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
 test("sonnet-5.5 prices at $2/$10 with cache reads at 0.05x, not the sonnet-5 row", () => {
   const cfg = freshConfigDir();
   const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
@@ -1882,217 +1107,6 @@ test("sonnet-5.5 prices at $2/$10 with cache reads at 0.05x, not the sonnet-5 ro
     const out = run(["tokens"], cfg);
     assert.match(out, /as it ran\s+\$18\.60/);
     assert.match(out, /sonnet-5-5/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("sonnet-5.5 re-reading under an opus-5.5 session costs half and is not named", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5-5"}\n');
-  // Both read cache at 0.05x of their input: $0.10/MTok against $0.20/MTok.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-sonnet-5-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "model-routing:implementer", "sonnet");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /as it ran\s+\$1\.00/);
-    assert.match(out, /had every subagent inherited its session model\s+\$2\.00/);
-    assert.match(out, /opus-5-5: 10\.0M across 1 agents - 100% below session tier/);
-    assert.doesNotMatch(out, /Routed down but priced higher/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("opus-5.5 under a fable-5.1 session is cheaper even on cache reads, so it is not named", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // 10M cache reads: opus-5.5 at 0.05x of $4 = $2.00, fable-5.1 at 0.025x of $10 = $2.50.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "model-routing:implementer", "opus");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.doesNotMatch(out, /Routed down but priced higher/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a tier set by nothing the report can see gets no model= advice", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // Another plugin's agent on its own opus pin: no model=, no pin this plugin knows.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "other:heavy-agent");
-  // model=sonnet asked, opus ran (a fallback): the model= did not set the tier.
-  writeFileSync(join(dir, "agent-b.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "b", "general-purpose", "sonnet");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /other:heavy-agent on opus-5 from fable-5-1 \$5\.00 vs \$2\.50/);
-    assert.match(out, /general-purpose on opus-5 from fable-5-1 \$5\.00 vs \$2\.50/);
-    assert.match(out, / (other:heavy-agent, general-purpose|general-purpose, other:heavy-agent): no model= or pin this report can see set the tier that ran/);
-    assert.doesNotMatch(out, /model=<session model> would have|evidence for revisiting that pin/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a pin at the tier that ran is named as evidence, and bare volume stays with the bare line", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // reviewer runs its own opus pin: $5.00 against $2.50 on fable-5.1.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "a", "model-routing:reviewer");
-  // A bare Explore capped at opus: same amounts, but inheritance, not a choice.
-  writeFileSync(join(dir, "agent-b.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir, "b", "Explore");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Routed down but priced higher than the same tokens on the session model: model-routing:reviewer on opus-5 from fable-5-1 \$5\.00 vs \$2\.50/);
-    assert.match(out, /model-routing:reviewer: the agent's own pin is the tier that ran, so this is evidence for revisiting that pin, not a reason to dispatch below it\./);
-    assert.doesNotMatch(out, /model=<session model> would have/);
-    assert.doesNotMatch(out, /Explore on opus-5/);
-    assert.match(out, /Inherited the session model bare: 10\.0M \(50% of the volume seen here\) - Explore 10\.0M/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a cheap pair of the same agent type does not cancel out a costlier pair", () => {
-  const cfg = freshConfigDir();
-  const proj = join(cfg, "projects", "proj");
-  const dir1 = join(proj, "sess-1", "subagents");
-  const dir2 = join(proj, "sess-2", "subagents");
-  mkdirSync(dir1, { recursive: true });
-  mkdirSync(dir2, { recursive: true });
-  writeFileSync(join(proj, "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  writeFileSync(join(proj, "sess-2.jsonl"), '{"model":"claude-opus-5"}\n');
-  // +$2.50 on opus-5 under fable-5.1; -$60.00 on sonnet-5 ($40) under opus-5 ($100).
-  writeFileSync(join(dir1, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir1, "a", "model-routing:implementer", "opus");
-  writeFileSync(join(dir2, "agent-b.jsonl"), costLine("claude-sonnet-5", { input: 20e6 }) + "\n");
-  metaFor(dir2, "b", "model-routing:implementer", "sonnet");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /model-routing:implementer on opus-5 from fable-5-1 \$5\.00 vs \$2\.50/);
-    assert.doesNotMatch(out, /on sonnet-5 from opus-5/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a difference below one cent, or against an unpriced session, names no agent", () => {
-  const cfg = freshConfigDir();
-  const proj = join(cfg, "projects", "proj");
-  const dir1 = join(proj, "sess-1", "subagents");
-  const dir2 = join(proj, "sess-2", "subagents");
-  mkdirSync(dir1, { recursive: true });
-  mkdirSync(dir2, { recursive: true });
-  writeFileSync(join(proj, "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // Ranks as the top tier, absent from PRICES: the inherited side cannot be priced.
-  writeFileSync(join(proj, "sess-2.jsonl"), '{"model":"claude-fable-9"}\n');
-  // 1000 cache reads: $0.0005 against $0.00025, both print as $0.00.
-  writeFileSync(join(dir1, "agent-a.jsonl"), costLine("claude-opus-5", { cacheRead: 1000 }) + "\n");
-  metaFor(dir1, "a", "model-routing:reviewer");
-  writeFileSync(join(dir2, "agent-b.jsonl"), costLine("claude-opus-5", { cacheRead: 10e6 }) + "\n");
-  metaFor(dir2, "b", "model-routing:implementer", "opus");
-  try {
-    assert.doesNotMatch(run(["tokens"], cfg), /Routed down but priced higher/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("amounts that print identically above $1,000 name no agent", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-fable-5-1"}\n');
-  // opus-5: 66.653333M x $5 + 1334.266667M x $0.50 = $1,000.40
-  // fable-5.1: 66.653333M x $10 + 1334.266667M x $0.25 = $1,000.10 - both print as $1,000.
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5", { input: 66653333, cacheRead: 1334266667 }) + "\n");
-  metaFor(dir, "a", "model-routing:implementer", "opus");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /as it ran\s+\$1,000\n\s+had every subagent inherited its session model\s+\$1,000\n/);
-    assert.doesNotMatch(out, /Routed down but priced higher/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("above-tier work costing more than the session model is not called out", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-fable-5", { input: 1e6 }) + "\n");
-  metaFor(dir, "a", "general-purpose", "fable");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /difference\s+-\$5\.00/);
-    assert.doesNotMatch(out, /Routed down but priced higher/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("an agent pinning its own model in frontmatter is not counted as inherited", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // The dispatch report can only see "bare dispatch, agent type unknown to this
-  // plugin" and has to allow that it inherited opus. The transcript shows it
-  // ran sonnet, so its own frontmatter pinned one: not a leak, and this is the
-  // case that made the count-based warning overstate leaks by 11 of 18.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-sonnet-5", 5000) + "\n");
-  metaFor(dir, "a", "other-plugin:relay");
-  // The same false positive one tier up: a foreign pin can name a SIBLING of
-  // the session model, which a tier comparison cannot tell from inheritance.
-  // Only model identity can, so identity is what the verdict uses.
-  writeFileSync(join(dir, "agent-c.jsonl"), usageLine("claude-opus-4-8", 3000) + "\n");
-  metaFor(dir, "c", "other-plugin:thinker");
-  // A genuinely bare inheritance, for contrast: unpinned type, ran the session model.
-  writeFileSync(join(dir, "agent-b.jsonl"), usageLine("claude-opus-5", 2000) + "\n");
-  metaFor(dir, "b", "general-purpose");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Inherited the session model bare: 2k \(20% of the volume seen here\) - general-purpose 2k\./);
-    assert.doesNotMatch(out, /other-plugin:relay \d/);
-    assert.doesNotMatch(out, /other-plugin:thinker \d/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a FOREIGN_AGENT_PINS entry does not blind tokens' bare-inheritance detector", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // codex:codex-rescue is curated in FOREIGN_AGENT_PINS as pinning sonnet - but
-  // that table is a hand-maintained guess `report` needs because it has no
-  // other way to know, not a measurement. If the guess ever goes stale
-  // (upstream drops the pin, or it was simply wrong), `tokens` is the one
-  // report that can still tell, because it reads what actually ran instead of
-  // trusting the table. This dispatch ran the SESSION'S OWN model bare -
-  // genuine inheritance - and must still be caught even though the agent type
-  // has a curated entry.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-opus-5", 5000) + "\n");
-  metaFor(dir, "a", "codex:codex-rescue");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.match(out, /Inherited the session model bare: 5k \(100% of the volume seen here\) - codex:codex-rescue 5k\./);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("tokens flags a foreign agent running below ITS OWN measured model, using only the pin this plugin owns", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // codex-rescue's curated pin (sonnet) is intentionally NOT consulted here -
-  // ownPinnedModel only knows this plugin's own AGENT_PINS, so a dispatch
-  // running below the curated guess is neither flagged as below-pin (this
-  // plugin does not own that policy) nor miscounted as bare inheritance
-  // (haiku is not the session's opus-5). It just contributes plain volume.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-haiku-4-5", 4000) + "\n");
-  metaFor(dir, "a", "codex:codex-rescue", "haiku");
-  try {
-    const out = run(["tokens"], cfg);
-    assert.doesNotMatch(out, /Below the agent's own pin/);
-    assert.doesNotMatch(out, /Inherited the session model bare/);
-    assert.match(out, /codex:codex-rescue\s+1 agent on haiku-4-5/);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -2145,52 +1159,6 @@ test("an oversized sidecar is skipped, not read", () => {
     const out = run(["tokens"], cfg);
     assert.match(out, /1 transcript had no readable agent-<id>\.meta\.json sidecar/);
     assert.doesNotMatch(out, /model-routing:scout/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("the env-override caveat prints only in a window that contains one", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // A pinned agent that ran below its pin - enough to print a callout.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-sonnet-5", 4000) + "\n");
-  metaFor(dir, "a", "model-routing:reviewer", "sonnet");
-  try {
-    // No dispatch log at all: the callout stands without the caveat.
-    assert.doesNotMatch(run(["tokens"], cfg), /CLAUDE_CODE_SUBAGENT_MODEL/);
-    // A plain env dispatch is NOT the caveat for this callout: since 2.1.251
-    // the variable ranks below the pin, so it cannot put a pinned agent under
-    // one, and only the bare-inheritance callout it can spoil says so.
-    writeLog(cfg, [{ ts: Date.now(), agent: "general-purpose", model: null, env: "haiku", session: "claude-opus-5" }]);
-    assert.doesNotMatch(run(["tokens"], cfg), /CLAUDE_CODE_SUBAGENT_MODEL/);
-    // One FORCE dispatch inside the window: the below-pin caveat appears,
-    // because FORCE does overrule a pin and reads as one in a usage line.
-    writeLog(cfg, [{ ts: Date.now(), agent: "general-purpose", envForce: true, session: "claude-opus-5" }]);
-    assert.match(run(["tokens"], cfg), /1 dispatch in it ran under CLAUDE_CODE_SUBAGENT_MODEL_FORCE/);
-    // Same log, a window that ends before it: no caveat.
-    assert.doesNotMatch(run(["tokens", "--ago", "30"], cfg), /CLAUDE_CODE_SUBAGENT_MODEL/);
-    // --session scopes the caveat like everything else in the report: the
-    // forced dispatch above happened on an opus session, so a fable-scoped run
-    // must not say "1 dispatch in it" about a population it is not describing.
-    assert.doesNotMatch(run(["tokens", "--session", "fable"], cfg), /CLAUDE_CODE_SUBAGENT_MODEL/);
-    assert.match(run(["tokens", "--session", "opus"], cfg), /1 dispatch in it ran under CLAUDE_CODE_SUBAGENT_MODEL_FORCE/);
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
-});
-
-test("a plain env dispatch caveats the bare-inheritance callout, not the pin one", () => {
-  const cfg = freshConfigDir();
-  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), '{"model":"claude-opus-5"}\n');
-  // An unpinned type that ran the session model - the bare-inheritance callout.
-  writeFileSync(join(dir, "agent-a.jsonl"), usageLine("claude-opus-5", 4000) + "\n");
-  metaFor(dir, "a", "general-purpose");
-  try {
-    writeLog(cfg, [{ ts: Date.now(), agent: "general-purpose", model: null, env: "opus", session: "claude-opus-5" }]);
-    const out = run(["tokens"], cfg);
-    assert.match(out, /1 dispatch in it ran with CLAUDE_CODE_SUBAGENT_MODEL set/);
-    assert.doesNotMatch(out, /CLAUDE_CODE_SUBAGENT_MODEL_FORCE/);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
@@ -2315,111 +1283,198 @@ test("--session scopes the main-session denominator per line model", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-const NOTICE = "model-routing: model-routing:reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
-
-function noticeRun({ session = "claude-sonnet-5-5", config, rawConfig, env, agent = "model-routing:reviewer", model, agents } = {}) {
+function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, id = "toolu_1", spawn, old, env } = {}) {
   const cfg = freshConfigDir();
-  try {
-    if (agents) {
-      for (const [file, text] of Object.entries(agents)) {
-        mkdirSync(join(cfg, "agents", file, ".."), { recursive: true });
-        writeFileSync(join(cfg, "agents", file), text);
-      }
-    }
-    let transcript;
-    if (session) {
-      transcript = join(cfg, "session.jsonl");
-      writeFileSync(transcript, JSON.stringify({ model: session }) + "\n");
-    }
-    if (config || rawConfig !== undefined) {
-      mkdirSync(join(cfg, "model-routing"), { recursive: true });
-      writeFileSync(join(cfg, "model-routing", "config.json"), rawConfig ?? JSON.stringify(config));
-    }
-    const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript }), env);
-    const log = readFileSync(join(cfg, "model-routing", "dispatches.jsonl"), "utf-8").trim().split("\n");
-    return { out, lines: log.length };
-  } finally { rmSync(cfg, { recursive: true, force: true }); }
+  const data = join(cfg, "plugin-data");
+  mkdirSync(join(data, "spawns"), { recursive: true });
+  const transcript = join(cfg, "session.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: session }) + "\n");
+  if (spawn) writeFileSync(join(data, "spawns", "toolu_1.json"), JSON.stringify({ model: spawn, ts: Date.now() }));
+  for (const [name, ts] of Object.entries(old ?? {})) writeFileSync(join(data, "spawns", name), JSON.stringify({ model: "x", ts }));
+  const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: id, tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript, cwd: cfg }), env);
+  const log = readFileSync(join(data, "dispatches.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+  return { cfg, data, out, log };
 }
 
-test("hook prints one JSON notice for a dispatch above the session model", () => {
-  const { out, lines } = noticeRun();
-  assert.deepEqual(JSON.parse(out), {
-    systemMessage: NOTICE,
-    hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: NOTICE },
-  });
-  assert.equal(lines, 1);
+test("hook logs into the plugin data dir and creates nothing under the config dir", () => {
+  const r = hook();
+  try {
+    assert.equal(r.log.length, 1);
+    assert.deepEqual(readdirSync(r.cfg).filter((n) => n === "model-routing"), []);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
-test("hook prints nothing when off, exempt, at or below the session, without a transcript, or under FORCE", () => {
-  const cases = [
-    { config: { aboveSession: "off" } },
-    { config: { exempt: ["reviewer"] } },
-    { session: "claude-opus-4-8" },
-    { session: null },
-    { env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" } },
-    { model: "haiku" },
-    { agent: "Explore", config: { bareDispatch: "off" } },
-    { agent: "Plan" },
-    { agent: "Explore", config: { bareDispatch: "off" }, env: { CLAUDE_CODE_SUBAGENT_MODEL: "opus" } },
-    { agent: "Plan", env: { CLAUDE_CODE_SUBAGENT_MODEL: "opus" } },
-  ];
-  for (const c of cases) {
-    const { out, lines } = noticeRun(c);
-    assert.equal(out, "", JSON.stringify(c));
-    assert.equal(lines, 1, JSON.stringify(c));
+test("hook without CLAUDE_PLUGIN_DATA logs nothing", () => {
+  const cfg = freshConfigDir();
+  try {
+    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: {} }), { CLAUDE_PLUGIN_DATA: "" });
+    assert.deepEqual(readdirSync(cfg), []);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("a spawn record for the event's tool_use_id sets ran, is consumed, and silences the advice", () => {
+  const r = hook({ spawn: "claude-sonnet-5-5" });
+  try {
+    assert.equal(r.log[0].ran, "claude-sonnet-5-5");
+    assert.equal(r.out, "");
+    assert.deepEqual(readdirSync(join(r.data, "spawns")), []);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("an unsafe tool_use_id is sanitised the way the mod writes it", () => {
+  const cfg = freshConfigDir();
+  const data = join(cfg, "plugin-data");
+  mkdirSync(join(data, "spawns"), { recursive: true });
+  writeFileSync(join(data, "spawns", "a_b_c.json"), JSON.stringify({ model: "claude-haiku-5-5", ts: Date.now() }));
+  try {
+    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "a/b.c", tool_input: {} }));
+    assert.equal(JSON.parse(readFileSync(join(data, "dispatches.jsonl"), "utf-8")).ran, "claude-haiku-5-5");
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("a spawn record above the session model gets the above-session notice", () => {
+  const r = hook({ spawn: "claude-opus-4-8", session: "claude-sonnet-5-5", agent: "model-routing:reviewer" });
+  try {
+    assert.match(JSON.parse(r.out).systemMessage, /^model-routing: model-routing:reviewer ran on opus-4-8, above the session model sonnet-5-5/);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("no spawn record, bare general-purpose on an opus session: fallback advice names sonnet", () => {
+  const r = hook();
+  try {
+    assert.equal(r.log[0].ran, undefined);
+    assert.match(JSON.parse(r.out).systemMessage, /^model-routing: a general-purpose dispatch with no model runs on opus-5-5\. Pass model "sonnet" for ordinary work, or "opus" when the task needs that reasoning\.$/);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("no advice with a model param, on a sonnet session, or under the env default", () => {
+  for (const o of [{ model: "sonnet" }, { session: "claude-sonnet-5-5" }, { env: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" } }]) {
+    const r = hook(o);
+    try { assert.equal(r.out, ""); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
 
-test("hook judges the model an unpinned dispatch really ran on: the model param, then the env default", () => {
-  const cases = [
-    { agent: "general-purpose", model: "opus" },
-    { agent: "general-purpose", env: { CLAUDE_CODE_SUBAGENT_MODEL: "opus" } },
-  ];
-  for (const c of cases) {
-    const { out, lines } = noticeRun(c);
-    const text = "model-routing: general-purpose ran on opus, above the session model sonnet-5-5. This may cost more than planned.";
-    assert.equal(JSON.parse(out).systemMessage, text, JSON.stringify(c));
-    assert.equal(lines, 1, JSON.stringify(c));
+test("no spawn record: inherit and 0 in the env silence the advice as they skip the mod, and are not reported", () => {
+  for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: "inherit" }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }]) {
+    const r = hook({ env });
+    try {
+      assert.equal(r.out, "");
+      assert.equal(r.log[0].env, undefined);
+      assert.equal(r.log[0].envForce, undefined);
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
 
-test("hook reads a user agent's frontmatter pin: opus above the session gets the notice, a pin or inherit beats the env model", () => {
-  const above = noticeRun({ agent: "my-reviewer", agents: { "my-reviewer.md": "---\nname: my-reviewer\nmodel: opus\n---\nx" } });
-  assert.equal(JSON.parse(above.out).systemMessage, "model-routing: my-reviewer ran on opus, above the session model sonnet-5-5. This may cost more than planned.");
-  const env = { CLAUDE_CODE_SUBAGENT_MODEL: "opus" };
-  for (const text of ["---\nname: my-helper\nmodel: sonnet\n---\nx", "---\nname: my-helper\nmodel: inherit\n---\nx"]) {
-    const { out } = noticeRun({ agent: "my-helper", env, agents: { "sub/my-helper.md": text } });
-    assert.equal(out, "", text);
+test("fallback advice skips a user agent named like a built-in that sets a model", () => {
+  const cfg = freshConfigDir();
+  mkdirSync(join(cfg, "agents"));
+  writeFileSync(join(cfg, "agents", "gp.md"), "---\nname: general-purpose\nmodel: opus\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript, cwd: cfg })), "");
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("no spawn record: a haiku-pinned project general-purpose gets no advice, nor does an event without cwd", () => {
+  const cfg = freshConfigDir();
+  const project = join(cfg, "repo", "sub");
+  mkdirSync(join(cfg, "repo", ".claude", "agents"), { recursive: true });
+  mkdirSync(project);
+  writeFileSync(join(cfg, "repo", ".claude", "agents", "gp.md"), "---\nname: general-purpose\nmodel: haiku\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    for (const where of [{ cwd: project }, {}]) {
+      assert.equal(run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "general-purpose" }, transcript_path: transcript, ...where })), "");
+    }
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("no spawn record: the walk up from cwd skips the config dir, so an inherit user agent still gets advice", () => {
+  const home = freshConfigDir();
+  const cfg = join(home, ".claude");
+  const work = join(home, "work");
+  mkdirSync(join(cfg, "agents"), { recursive: true });
+  mkdirSync(work);
+  writeFileSync(join(cfg, "agents", "helper.md"), "---\nname: helper\nmodel: inherit\n---\nbody\n");
+  const transcript = join(cfg, "s.jsonl");
+  writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+  try {
+    const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "helper" }, transcript_path: transcript, cwd: work }), undefined, work);
+    assert.match(out, /a helper dispatch with no model/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("stats and report count the legacy log ahead of the current one", () => {
+  const cfg = freshConfigDir();
+  const base = { agent: "general-purpose", model: null, session: "claude-opus-5-5", ran: "claude-sonnet-5-5" };
+  writeLog(cfg, [{ ...base, ts: Date.now() }]);
+  writeFileSync(join(cfg, "plugin-data", "dispatches-legacy.jsonl"), JSON.stringify({ ...base, ts: Date.now() - 2 * 86400e3 }) + "\n");
+  try {
+    assert.match(run(["stats"], cfg), /^routed-down: 1 today · 2 7d$/);
+    assert.match(run(["report"], cfg), /2 of 2 dispatches/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("the hook prunes the legacy log to 30 days and deletes it once empty", () => {
+  const r = hook();
+  const legacy = join(r.data, "dispatches-legacy.jsonl");
+  const old = { agent: "x", model: null, session: null, ts: Date.now() - 40 * 86400e3 };
+  try {
+    writeFileSync(legacy, [old, { ...old, ts: Date.now() - 86400e3 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+    run([], r.cfg, JSON.stringify({ tool_name: "Agent", tool_input: {} }));
+    assert.equal(readFileSync(legacy, "utf-8").trim().split("\n").length, 1);
+    writeFileSync(legacy, JSON.stringify(old) + "\n");
+    run([], r.cfg, JSON.stringify({ tool_name: "Agent", tool_input: {} }));
+    assert.deepEqual(readdirSync(r.data).filter((n) => n.startsWith("dispatches-legacy")), []);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("spawn records older than 24h are pruned on the next hook run, fresh ones stay", () => {
+  const r = hook({ old: { "stale.json": Date.now() - 25 * 3600e3, "fresh.json": Date.now() - 3600e3 } });
+  try {
+    assert.deepEqual(readdirSync(join(r.data, "spawns")), ["fresh.json"]);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("a logged ran drives stats and report: sonnet under opus is down, opus under sonnet is up", () => {
+  const cfg = freshConfigDir();
+  const base = { ts: Date.now(), agent: "general-purpose", model: null };
+  writeLog(cfg, [{ ...base, session: "claude-opus-5-5", ran: "claude-sonnet-5-5" }]);
+  try {
+    assert.match(run(["stats"], cfg), /^routed-down: 1 today · 1 7d$/);
+    assert.match(run(["report"], cfg), /1 of 1 dispatches \(100%\) ran on a lower tier[\s\S]*Ran cheaper[\s\S]*1  general-purpose/);
+    writeLog(cfg, [{ ...base, session: "claude-sonnet-5-5", ran: "claude-opus-5-5" }]);
+    assert.match(run(["stats"], cfg), /^routed-down: 0 today · 0 7d$/);
+    const out = run(["report"], cfg);
+    assert.match(out, /1 ran ABOVE the session tier/);
+    assert.match(out, /Ran ABOVE the session tier:\n\s+1  general-purpose/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("fallback advice: Explore on fable reads opus and suggests haiku; claude suggests sonnet", () => {
+  for (const [agent, session, runs, target] of [["Explore", "claude-fable-5-2", "opus", "haiku"], ["claude", "claude-opus-5-5", "opus-5-5", "sonnet"]]) {
+    const r = hook({ agent, session });
+    try {
+      const msg = JSON.parse(r.out).systemMessage;
+      assert.ok(msg.includes(`runs on ${runs}`), msg);
+      assert.ok(msg.includes(`Pass model "${target}"`), msg);
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
 
-const ADVICE = "model-routing: a bare general-purpose dispatch runs on opus-5-5. Pass model \"sonnet\" for ordinary work, or \"opus\" when the task needs that reasoning.";
-
-test("hook prints the bare-dispatch advice by default, once, and logs once", () => {
-  const { out, lines } = noticeRun({ session: "claude-opus-5-5", agent: "general-purpose" });
-  assert.deepEqual(JSON.parse(out), {
-    systemMessage: ADVICE,
-    hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: ADVICE },
-  });
-  assert.equal(lines, 1);
-});
-
-test("hook prints no bare-dispatch advice under deny or off config, on a sonnet session, or with a model", () => {
-  const cases = [
-    { config: { bareDispatch: "deny" } },
-    { config: { bareDispatch: "off" } },
-    { session: "claude-sonnet-5-5" },
-    { model: "sonnet" },
-  ];
-  for (const c of cases) {
-    const { out, lines } = noticeRun({ session: "claude-opus-5-5", agent: "general-purpose", ...c });
-    assert.equal(out, "", JSON.stringify(c));
-    assert.equal(lines, 1, JSON.stringify(c));
+test("fallback advice reaches a user agent with model: inherit, not one with a pin", () => {
+  for (const [fm, expectAdvice] of [["model: inherit", true], ["model: haiku", false]]) {
+    const cfg = freshConfigDir();
+    mkdirSync(join(cfg, "agents"));
+    writeFileSync(join(cfg, "agents", "mine.md"), `---\nname: mine\n${fm}\n---\nbody\n`);
+    const transcript = join(cfg, "s.jsonl");
+    writeFileSync(transcript, JSON.stringify({ model: "claude-opus-5-5" }) + "\n");
+    try {
+      const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: "t1", tool_input: { subagent_type: "mine" }, transcript_path: transcript, cwd: cfg }));
+      if (expectAdvice) assert.match(JSON.parse(out).systemMessage, /a mine dispatch with no model runs on opus-5-5\. Pass model "sonnet"/);
+      else assert.equal(out, "");
+    } finally { rmSync(cfg, { recursive: true, force: true }); }
   }
-});
-
-test("a malformed config.json still exits 0, logs once and judges by the defaults", () => {
-  const { out, lines } = noticeRun({ rawConfig: "{not json" });
-  assert.equal(JSON.parse(out).systemMessage, NOTICE);
-  assert.equal(lines, 1);
 });

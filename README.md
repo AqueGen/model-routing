@@ -15,7 +15,7 @@ Full documentation: **https://aquegen.github.io/model-routing/**
 A subagent is not free: it starts with an empty context, so everything it reads is a cache write, and that bill lands whether or not this plugin is installed. The plugin changes the price per token, not that penalty.
 
 - You already dispatch subagents (Superpowers, workflows): it saves, roughly a sixth on the one measured workload - $1.68 with the tier routed down against $2.01 for the same work repriced at your session's tier.
-- You rarely delegate: since 0.17 it adds no dispatches, so what remains is an always-on surcharge of about 1.9k cache-write tokens per session. Up to 0.16 it pushed dispatches that would not otherwise have happened, which cost roughly a fifth on that workload.
+- You rarely delegate: since 0.17 it adds no dispatches, so what remains is an always-on surcharge of about 588 tokens of context per session (a `claude plugin details` projection; the 1.9k cache-write tokens measured up to 0.20 included the SessionStart text 0.21 removed). Up to 0.16 it pushed dispatches that would not otherwise have happened, which cost roughly a fifth on that workload.
 - Multi-file implementation on sonnet instead of opus cost 53% less with every hidden test passing.
 
 One workload, three runs an arm: the direction is solid, the exact percentage is not. [Full benchmarks](https://aquegen.github.io/model-routing/benchmarks/).
@@ -45,14 +45,12 @@ More options and requirements: [install guide](https://aquegen.github.io/model-r
 | `implementer` | sonnet | medium | Implement one well-defined task from an approved plan. `model=opus` only for security, money, data migrations or concurrency, or a retry. |
 | `reviewer` | opus | high | Review a diff for correctness bugs, ranked by severity. |
 | `task-reviewer` | sonnet | high | Per-task reviews and scoped re-reviews inside a plan loop. |
-| `verifier` | haiku | medium | Cheap gate on a subagent's diff: does it match the task? |
 
 ## Documentation
 
 - [Getting started](https://aquegen.github.io/model-routing/get-started/getting-started) and [usage](https://aquegen.github.io/model-routing/get-started/usage)
 - [How it works](https://aquegen.github.io/model-routing/how-it-works/), [why each choice](https://aquegen.github.io/model-routing/how-it-works/why-each-choice), [model tiers and effort ladder](https://aquegen.github.io/model-routing/how-it-works/model-tiers)
-- [Recommended settings](https://aquegen.github.io/model-routing/guides/recommended-settings), [overriding pins](https://aquegen.github.io/model-routing/guides/overriding-pins), [configuration](https://aquegen.github.io/model-routing/guides/configuration) (the above-session warning and bare-dispatch advice), [staying up to date](https://aquegen.github.io/model-routing/guides/staying-up-to-date)
-- Routing modes (economy, balanced, strict, quality; default quality, which changes nothing), a power switch and Claude limits in the band above the prompt: [configuration](https://aquegen.github.io/model-routing/guides/configuration)
+- [Recommended settings](https://aquegen.github.io/model-routing/guides/recommended-settings), [overriding pins](https://aquegen.github.io/model-routing/guides/overriding-pins), [configuration](https://aquegen.github.io/model-routing/guides/configuration) (the one option, `requireOpusReason`, and the automatic sonnet/haiku default for bare dispatches), [tag check](https://aquegen.github.io/model-routing/guides/tag-check), [staying up to date](https://aquegen.github.io/model-routing/guides/staying-up-to-date)
 - Live cost line above the prompt, e.g. `model-routing: 4 haiku, 2 sonnet - API $0.02 vs $0.18 at parent` (a Claude Code mod, tested on 2.1.330): [how it works](https://aquegen.github.io/model-routing/how-it-works/)
 - [Dispatch counter and `/model-routing:stats`](https://aquegen.github.io/model-routing/reference/dispatch-counter), [environment variables](https://aquegen.github.io/model-routing/reference/environment-variables)
 - [Evals](evals/README.md) and [evidence files](evals/evidence/README.md)
