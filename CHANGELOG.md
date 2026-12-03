@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/AqueGen/model-routing/compare/v0.20.1...v0.21.0) (2026-12-03)
+
+
+### Features
+
+* restore routing modes, band buttons and config options ([#81](https://github.com/AqueGen/model-routing/issues/81)) ([bd48c44](https://github.com/AqueGen/model-routing/commit/bd48c446fe2a534f45622baedc6e169b8b94b71b))
+* zero-config core ([#79](https://github.com/AqueGen/model-routing/issues/79)) ([7baa395](https://github.com/AqueGen/model-routing/commit/7baa395fd8041e396d1f9ef5036191a2db1bce30))
+
 ## [0.20.1](https://github.com/AqueGen/model-routing/compare/v0.20.0...v0.20.1) (2026-11-28)
 
 
