@@ -1,12 +1,15 @@
-import { tagDecision } from './lib/guard.mjs'
+import { redirectTarget, tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
 import { USER_SOURCES, defaultModelFor, isUnpinned } from './lib/spawn-default.mjs'
+import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
 let sessionModel = null
 const sources = new Map()
+const types = new Map()
+const stats = { five: null, week: null }
 
 async function claudeDir($) {
   const own = (await $.env.get('CLAUDE_CONFIG_DIR'))?.trim()
@@ -31,6 +34,34 @@ async function userPins($, dir, pins = {}) {
   return pins
 }
 
+async function configFile($) {
+  const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
+  return dir ? `${dir.replaceAll('\\', '/').replace(/\/+$/, '')}/config.json` : null
+}
+
+async function readConfig($) {
+  try {
+    const file = await configFile($)
+    return file && (await $.fs.exists(file)) ? parseConfig(await $.fs.read(file)) : defaultConfig()
+  } catch {
+    return defaultConfig()
+  }
+}
+
+async function saveConfig($, config) {
+  const file = await configFile($)
+  if (file) await $.fs.write(file, JSON.stringify(config, null, 2))
+}
+
+async function applyAuto($) {
+  if (stats.week == null) return
+  const config = await readConfig($)
+  const target = autoMode(config, stats.week)
+  if (config.isOn && target !== config.mode) await saveConfig($, { ...config, mode: target })
+}
+
+const pct = (v) => `${Math.round(v)}%`
+
 const refresh = ($) => { try { $.ui.invalidate('ui.render') } catch {} }
 
 async function logSpawn($, entry) {
@@ -40,17 +71,22 @@ async function logSpawn($, entry) {
   await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts }))
 }
 
-export function register(on, options = {}) {
+export function register(on) {
   on('agent.offer', async ($, e, next) => {
     if (!sources.has(e.agent)) sources.set(e.agent, new Set())
     sources.get(e.agent).add(e.source)
     return next(e)
   })
 
-  on('agent.spawn', async ($, e, next) => {
-    if (e.resume) return next(e)
+  on('agent.spawn', async ($, e0, next) => {
+    if (e0.resume) return next(e0)
+    let e = e0
     let input = e
+    let config = defaultConfig()
     try {
+      config = await readConfig($)
+      const target = config.isOn && !e.workflow ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
+      if (target) e = input = { ...e, subagentType: target }
       const seen = sources.get(e.subagentType)
       const source = seen?.size === 1 ? [...seen][0] : undefined
       let pins = {}
@@ -58,23 +94,45 @@ export function register(on, options = {}) {
         const dir = `${await claudeDir($)}/agents`
         if (await $.fs.exists(dir)) pins = await userPins($, dir)
       }
-      if (options.requireOpusReason === true) {
-        const unpinned = isUnpinned({ subagentType: e.subagentType, source, userPins: pins })
-        const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
-        const deny = tagDecision({ agent: e.subagentType, model: e.model, text, unpinned })
-        if (deny) return { deny }
-      }
       const env = {
         CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
         CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
       }
+      const unpinned = isUnpinned({ subagentType: e.subagentType, source, userPins: pins })
+      const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
+      const deny = tagDecision({
+        agent: e.subagentType,
+        model: e.model,
+        text,
+        unpinned,
+        config,
+        session: e.parentModel,
+        env: (env.CLAUDE_CODE_SUBAGENT_MODEL ?? '').trim(),
+        envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
+      })
+      if (deny) return { deny }
       const model = e.workflow ? null : defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
+    if (result?.agentId) types.set(result.agentId, input.subagentType)
     if (e.workflow || !e.tool_use_id) return result
     try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now() }) } catch {}
     return result
+  })
+
+  on('session.measure', async ($, e, next) => {
+    try {
+      const limits = e.rateLimits ?? []
+      if (limits.length) {
+        const find = (kind) => limits.find((r) => r.kind === kind)?.percentUsed
+        if (find('five_hour') != null) stats.five = find('five_hour')
+        if (find('seven_day') != null) stats.week = find('seven_day')
+        await applyAuto($)
+        refresh($)
+      }
+    } catch {}
+    return next(e)
   })
 
   on('turn.step', async function* ($, e, next) {
@@ -83,7 +141,7 @@ export function register(on, options = {}) {
     if (e.agentId && r?.usage) {
       let parent = sessionModel
       if (!parent) { try { parent = await $.session.model() } catch {} }
-      ledger = addSubagentStep(ledger, e.agentId, r.usage, parent)
+      ledger = addSubagentStep(ledger, e.agentId, r.usage, parent, types.get(e.agentId) ?? null)
       refresh($)
     }
     return r
@@ -105,10 +163,13 @@ export function register(on, options = {}) {
         }
         const legacyDir = `${await claudeDir($)}/model-routing`
         const r = await migrateLegacy({ legacyDir, dataDir, fs })
-        if (r.moved || r.removed) {
-          const what = r.moved ? `old dispatch log moved to ${dataDir}/dispatches-legacy.jsonl, stats read it with the current log` : 'old settings removed'
+        if (r.moved || r.config || r.removed) {
+          const what = [
+            r.moved && `old dispatch log moved to ${dataDir}/dispatches-legacy.jsonl, stats read it with the current log`,
+            r.config && `old config.json moved to ${dataDir}/config.json`,
+          ].filter(Boolean).join('; ') || 'old settings removed'
           const link = r.linked ? ` ${legacyDir} was a link: only the link was removed, its target was left as is.` : ''
-          $.ui.log(`model-routing: ${what}.${link} The old "mode" setting is replaced by requireOpusReason in /config.`)
+          $.ui.log(`model-routing: ${what}.${link} Routing modes are set with the band buttons.`)
         }
       }
     } catch (err) {
@@ -126,10 +187,40 @@ export function register(on, options = {}) {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props?.hasSurvey) return next(e)
-    const text = bandText(ledger)
-    const { Box, Text } = $.ui.resolve(e)
+    const config = await readConfig($)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const toggle = (key, label, isOn, change) => Button({
+      key,
+      label,
+      variant: isOn ? 'primary' : 'secondary',
+      dimColor: !isOn,
+      onPress: async () => {
+        try {
+          await saveConfig($, change(await readConfig($)))
+          await applyAuto($)
+        } catch {}
+        refresh($)
+      },
+    })
+    const dim = (s) => Text({ dimColor: true, children: [s] })
+    const limits = []
+    if (config.showStats && stats.five != null) limits.push(`5h ${pct(stats.five)}`)
+    if (config.showStats && stats.week != null) limits.push(`week ${pct(stats.week)}`)
+    const text = [bandText(ledger, { config }), ...limits].filter(Boolean).join(' - ')
+    const controls = Box({
+      children: [
+        dim('routing '),
+        toggle('power', config.isOn ? 'on' : 'off', config.isOn, (c) => ({ ...c, isOn: !c.isOn })),
+        dim('  '),
+        ...MODES.map((m) => toggle(m, m, config.isOn && config.mode === m, (c) => ({ ...c, mode: m, manualMode: m, isOn: true }))),
+        dim('  '),
+        toggle('auto', 'auto', config.autoSwitch, (c) => ({ ...c, autoSwitch: !c.autoSwitch, mode: c.manualMode })),
+      ],
+    })
     const theirs = await next(e)
-    if (!text) return theirs
-    return Box({ flexDirection: 'column', children: [Text({ children: [text] }), ...(theirs ? [theirs] : [])] })
+    return Box({
+      flexDirection: 'column',
+      children: [controls, ...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
+    })
   })
 }

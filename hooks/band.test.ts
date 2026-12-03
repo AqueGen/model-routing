@@ -75,24 +75,82 @@ test('a subagent above the session model is named in the band', async ($, on) =>
   expect(text).toMatch(/above session: 1 opus \(\+\$[\d.<]+\)$/)
 })
 
-test('the band is one Text line with no Button and no limits', async ($, on) => {
-  on('turn.step', async function* (_$: any, e: any) {
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { ...USAGE, model: e.model } }
-  })
-  on('session.end', async (_$: any, e: any) => ({ sessionId: e.sessionId }))
-  on('session.model', async () => ({ value: 'claude-opus-5-5' }) as any)
+const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/')
+const CONFIG_FILE = 'C:/data/config.json'
+
+function dataFs($: any, on: any, files: Record<string, string>) {
+  on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: 'C:/data' } }) as any)
+  on('fs.exists', async (_$: any, e: any) => ({ value: slashed(e.path) in files }) as any)
+  on('fs.read', async (_$: any, e: any) => ({ value: files[slashed(e.path)] }) as any)
+  on('fs.write', async (_$: any, e: any) => { files[slashed(e.path)] = e.text; return { value: undefined } as any })
   on('session.measure', async (_$: any, e: any) => ({ changed: e.changed }))
-  await $.session.measure({ rateLimits: [{ kind: 'five_hour', percentUsed: 12 }, { kind: 'seven_day', percentUsed: 41 }], changed: ['rateLimits'], context: {} } as any)
-  for (const [model, agentId] of [['claude-haiku-5-5', 'a1'], ['claude-sonnet-5-5', 'a2']]) {
-    const s = $.turn.step({ turnId: 't', index: 0, messageCount: 1, model, agentId })
-    for await (const _ of s) { /* drain */ }
-  }
+}
+const mount = ($: any, surface = 'terminal') => $.ui.mount({ plugin: 'model-routing', surface, component: 'AbovePrompt', props: PROPS })
+const limits = (...rows: [string, number][]) => ({ rateLimits: rows.map(([kind, percentUsed]) => ({ kind, percentUsed })), changed: ['rateLimits'], context: {} }) as any
+
+test('the power, four mode and auto buttons render on every surface', async ($, on) => {
+  dataFs($, on, {})
   for (const surface of SURFACES) {
-    const ui = await $.ui.mount({ plugin: 'model-routing', surface, component: 'AbovePrompt', props: PROPS })
-    const row = await ui.find({ type: 'Text', text: /model-routing/ })
-    expect(row?.text).toMatch(/model-routing: 1 haiku, 1 sonnet - API \$[\d.]+ vs \$[\d.]+ at parent/)
-    expect(await ui.find({ type: 'Button' })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: /5h|week/ })).toBeUndefined()
+    const ui = await mount($, surface)
+    for (const label of ['on', 'economy', 'balanced', 'strict', 'quality', 'auto']) {
+      expect(await ui.find({ type: 'Button', text: label })).toBeDefined()
+    }
     await ui.unmount()
   }
+})
+
+test('pressing strict writes config.json in plugin data and re-renders', async ($, on) => {
+  const files: Record<string, string> = {}
+  dataFs($, on, files)
+  const ui = await mount($)
+  expect(files[CONFIG_FILE]).toBeUndefined()
+  await ui.press({ key: 'strict' })
+  expect(JSON.parse(files[CONFIG_FILE])).toMatchObject({ isOn: true, mode: 'strict', manualMode: 'strict', autoSwitch: false, showStats: true, bareDispatch: 'warn' })
+  await ui.press({ key: 'power' })
+  expect(JSON.parse(files[CONFIG_FILE]).isOn).toBe(false)
+  expect(await ui.find({ type: 'Button', text: 'off' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a broken config.json renders the defaults and a press repairs it', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{not json' }
+  dataFs($, on, files)
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: 'on' })).toBeDefined()
+  await ui.press({ key: 'balanced' })
+  expect(JSON.parse(files[CONFIG_FILE]).mode).toBe('balanced')
+  await ui.unmount()
+})
+
+test('auto raises the mode from the week limit and never below manual', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"autoSwitch":true,"mode":"balanced","manualMode":"balanced"}' }
+  dataFs($, on, files)
+  await $.session.measure(limits(['five_hour', 12.4], ['seven_day', 85]))
+  expect(JSON.parse(files[CONFIG_FILE]).mode).toBe('economy')
+  await $.session.measure(limits(['seven_day', 92]))
+  expect(JSON.parse(files[CONFIG_FILE]).mode).toBe('strict')
+  await $.session.measure(limits(['seven_day', 10]))
+  expect(JSON.parse(files[CONFIG_FILE]).mode).toBe('balanced')
+  const ui = await mount($)
+  expect((await ui.find({ type: 'Text', text: /week/ }))?.text).toBe('5h 12% - week 10%')
+  await ui.unmount()
+})
+
+test('showStats false hides the limits, aboveSession off hides the above-session text', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"showStats":false,"aboveSession":"off"}' }
+  dataFs($, on, files)
+  on('turn.step', async function* (_$: any, e: any) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { ...USAGE, model: 'claude-opus-5-5' } }
+  })
+  on('session.end', async (_$: any, e: any) => ({ sessionId: e.sessionId }))
+  on('session.model', async () => ({ value: 'claude-sonnet-5-5' }) as any)
+  await $.session.end({ reason: 'clear', sessionId: 's', resume: undefined } as any)
+  await $.session.measure(limits(['five_hour', 12], ['seven_day', 41]))
+  const s = $.turn.step({ turnId: 't', index: 0, messageCount: 1, model: 'claude-opus-5-5', agentId: 'a1' })
+  for await (const _ of s) { /* drain */ }
+  const ui = await mount($)
+  const text = (await ui.find({ type: 'Text', text: /model-routing:/ }))?.text
+  expect(text).toMatch(/^model-routing: 1 opus - API/)
+  expect(text).not.toMatch(/above session|week|5h/)
+  await ui.unmount()
 })

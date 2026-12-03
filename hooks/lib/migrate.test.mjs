@@ -44,7 +44,7 @@ const capped = {
 
 test('moves the log to the legacy file and removes the legacy dir', async () => {
   const d = await setup()
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true, config: true })
   assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
   assert.equal(existsSync(ACTIVE(d)), false)
   assert.equal(existsSync(d.legacyDir), false)
@@ -74,14 +74,14 @@ test('a legacy log over 4 MiB migrates under the $.fs read and write caps', asyn
   const big = `${'{"pad":"' + 'x'.repeat(200) + '"}\n'}`.repeat(25000)
   await fsp.writeFile(`${d.legacyDir}/dispatches.jsonl`, big)
   assert.ok(big.length > CAP)
-  assert.deepEqual(await migrateLegacy({ ...d, fs: capped }), { moved: true, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs: capped }), { moved: true, removed: true, config: true })
   assert.equal((await fsp.stat(LEGACY(d))).size, big.length)
 })
 
 test('an earlier partial move is deduplicated, and two runs add nothing twice', async () => {
   const d = await setup()
   await fsp.writeFile(LEGACY(d), '{"a":1}\n{"a":2}\n')
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true, config: true })
   assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: false, removed: false })
   assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
 })
@@ -107,7 +107,7 @@ test('a link inside the legacy dir is removed, not followed', async () => {
   await fsp.mkdir(target)
   await fsp.writeFile(join(target, 'unrelated.txt'), 'keep')
   await fsp.symlink(target, `${d.legacyDir}/link`, 'junction')
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true, config: true })
   assert.equal(await fsp.readFile(join(target, 'unrelated.txt'), 'utf8'), 'keep')
   assert.equal(existsSync(d.legacyDir), false)
 })
@@ -129,8 +129,20 @@ test('no legacy dir does nothing', async () => {
 test('leftover temp file is ignored', async () => {
   const d = await setup()
   await fsp.writeFile(`${LEGACY(d)}.tmp-1`, LINES)
-  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true })
+  assert.deepEqual(await migrateLegacy({ ...d, fs }), { moved: true, removed: true, config: true })
   assert.equal(await fsp.readFile(LEGACY(d), 'utf8'), LINES)
 })
 
 function lines(t) { return t.split('\n').filter(Boolean) }
+
+test('the old config.json moves into the data dir unchanged; an existing data config is kept', async () => {
+  const d = await setup()
+  await fsp.writeFile(`${d.legacyDir}/config.json`, '{"mode":"strict","exempt":["x"]}')
+  assert.equal((await migrateLegacy({ ...d, fs })).config, true)
+  assert.equal(await fsp.readFile(`${d.dataDir}/config.json`, 'utf8'), '{"mode":"strict","exempt":["x"]}')
+  assert.equal(existsSync(d.legacyDir), false)
+  const e = await setup()
+  await fsp.writeFile(`${e.dataDir}/config.json`, '{"mode":"balanced"}')
+  assert.equal((await migrateLegacy({ ...e, fs })).config, undefined)
+  assert.equal(await fsp.readFile(`${e.dataDir}/config.json`, 'utf8'), '{"mode":"balanced"}')
+})

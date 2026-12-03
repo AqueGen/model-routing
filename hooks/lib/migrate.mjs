@@ -1,5 +1,6 @@
 const LOG = 'dispatches.jsonl'
 const LEGACY = 'dispatches-legacy.jsonl'
+const CONFIG = 'config.json'
 
 async function removeTree(fs, dir) {
   for (const f of await fs.list(dir)) {
@@ -41,7 +42,14 @@ export async function migrateLegacy({ legacyDir, dataDir, fs }) {
     }
     moved = true
   }
+  let config = false
+  const cfgSrc = `${legacyDir}/${CONFIG}`
+  const cfgDest = `${dataDir}/${CONFIG}`
+  if ((await fs.exists(cfgSrc)) && !(await fs.exists(cfgDest))) {
+    await replace(fs, cfgDest, (tmp) => fs.copy(cfgSrc, tmp))
+    config = true
+  }
   if (linked) await fs.remove(legacyDir)
   else await removeTree(fs, legacyDir)
-  return linked ? { moved, removed: true, linked } : { moved, removed: true }
+  return { moved, removed: true, ...(config ? { config } : {}), ...(linked ? { linked } : {}) }
 }

@@ -15,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isExempt, defaultConfig, parseConfig } from "./lib/config-core.mjs";
 import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
@@ -553,8 +554,10 @@ try {
   const file = dataFile();
   appendFileSync(file, JSON.stringify(entry) + "\n");
 
+  let config = defaultConfig();
+  try { config = parseConfig(readFileSync(join(dataDir(), "config.json"), "utf-8")); } catch {}
   let advice = null;
-  if (!ran) {
+  if (!ran && config.bareDispatch === "warn" && !isExempt(config, agent)) {
     const pins = userAgentPins(join(configDir(), "agents"));
     const target = defaultModelFor({
       subagentType: agent,
@@ -571,7 +574,7 @@ try {
     }
   }
   const text = [
-    aboveSessionNotice({ agent, ran: effectiveModel(entry), session }),
+    aboveSessionNotice({ agent, ran: effectiveModel(entry), session, config }),
     advice,
   ].filter(Boolean).join(" ");
   if (text) {

@@ -1283,12 +1283,13 @@ test("--session scopes the main-session denominator per line model", () => {
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
-function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, id = "toolu_1", spawn, old, env } = {}) {
+function hook({ session = "claude-opus-5-5", agent = "general-purpose", model, id = "toolu_1", spawn, old, env, config } = {}) {
   const cfg = freshConfigDir();
   const data = join(cfg, "plugin-data");
   mkdirSync(join(data, "spawns"), { recursive: true });
   const transcript = join(cfg, "session.jsonl");
   writeFileSync(transcript, JSON.stringify({ model: session }) + "\n");
+  if (config) writeFileSync(join(data, "config.json"), JSON.stringify(config));
   if (spawn) writeFileSync(join(data, "spawns", "toolu_1.json"), JSON.stringify({ model: spawn, ts: Date.now() }));
   for (const [name, ts] of Object.entries(old ?? {})) writeFileSync(join(data, "spawns", name), JSON.stringify({ model: "x", ts }));
   const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_use_id: id, tool_input: { subagent_type: agent, ...(model ? { model } : {}) }, transcript_path: transcript, cwd: cfg }), env);
@@ -1476,5 +1477,21 @@ test("fallback advice reaches a user agent with model: inherit, not one with a p
       if (expectAdvice) assert.match(JSON.parse(out).systemMessage, /a mine dispatch with no model runs on opus-5-5\. Pass model "sonnet"/);
       else assert.equal(out, "");
     } finally { rmSync(cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("aboveSession off and exempt silence the notice, bareDispatch off and exempt silence the advice", () => {
+  const above = { spawn: "claude-opus-4-8", session: "claude-sonnet-5-5", agent: "model-routing:reviewer" };
+  for (const [o, config, silent] of [
+    [above, {}, false],
+    [above, { aboveSession: "off" }, true],
+    [above, { exempt: ["reviewer"] }, true],
+    [{}, { bareDispatch: "off" }, true],
+    [{}, { bareDispatch: "deny" }, true],
+    [{}, { exempt: ["general-purpose"] }, true],
+    [{}, { bareDispatch: "warn" }, false],
+  ]) {
+    const r = hook({ ...o, config });
+    try { assert.equal(r.out === "", silent, JSON.stringify(config)); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });

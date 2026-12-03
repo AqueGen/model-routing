@@ -37,7 +37,7 @@ test('session.start moves the legacy log and shows one transcript line', async (
   expect(logs.length).toBe(1)
   expect(logs[0].to).not.toBe('debug')
   expect(logs[0].text).toMatch(/moved to C:\/data\/dispatches-legacy\.jsonl/)
-  expect(logs[0].text).toMatch(/requireOpusReason/)
+  expect(logs[0].text).toMatch(/band buttons/)
 })
 
 test('an empty CLAUDE_PLUGIN_DATA skips the migration', async ($, on) => {
