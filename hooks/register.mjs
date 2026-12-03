@@ -74,7 +74,9 @@ async function updateConfig($, change) {
       if ((await $.fs.write(file, out, { ifVersion: version })).isSet) return true
     } catch {
       try {
-        if ((await $.fs.write(file, out, { ifVersion: (await $.fs.stat(file)).version })).isSet) return true
+        let valid = true
+        try { JSON.parse((await $.fs.read(file)).replace(/^﻿/, '')) } catch { valid = false }
+        if (!valid && (await $.fs.write(file, out, { ifVersion: (await $.fs.stat(file)).version })).isSet) return true
       } catch {}
     }
   }
@@ -208,6 +210,7 @@ export function register(on) {
 
   on('session.end', async ($, e, next) => {
     ledger = emptyLedger()
+    keptLogged = false
     if (e.reason !== 'clear' && e.reason !== 'resume') sessionModel = null
     refresh($)
     return next(e)
@@ -226,10 +229,10 @@ export function register(on) {
         const notSaved = () => { try { $.ui.log('model-routing: config.json is unreadable or changing, the press was not saved.') } catch {} }
         try {
           if (!(await updateConfig($, change))) notSaved()
-          await applyAuto($)
         } catch {
           notSaved()
         }
+        try { await applyAuto($) } catch (err) { try { $.ui.log(`model-routing: auto mode update failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {} }
         refresh($)
       },
     })
