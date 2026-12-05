@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/AqueGen/model-routing/compare/v0.21.0...v0.21.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* band role buttons show the short role name and only a clipped fallback note ([#83](https://github.com/AqueGen/model-routing/issues/83)) ([dd8796a](https://github.com/AqueGen/model-routing/commit/dd8796a8720c79297e747e38d71a25b117165bfa))
+
 ## [0.21.0](https://github.com/AqueGen/model-routing/compare/v0.20.1...v0.21.0) (2026-12-05)
 
 
