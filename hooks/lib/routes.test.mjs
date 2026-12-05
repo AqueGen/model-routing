@@ -103,3 +103,16 @@ test('fillRun still fills unquoted placeholders next to quoted text and escapes'
   assert.deepEqual(fillRun('x \\" {a}', { a: 'p' }), { command: "x \\\" 'p'" })
   assert.deepEqual(fillRun('codex exec --sandbox read-only - < {brief}', { brief: '/b.md' }), { command: "codex exec --sandbox read-only - < '/b.md'" })
 })
+
+test('fillRun refuses an escaped placeholder, quoted or not', () => {
+  assert.deepEqual(fillRun('x "\\{base}"', { base: 'm' }), { unsafe: 'base' })
+  assert.deepEqual(fillRun('x \\{base}', { base: 'm' }), { unsafe: 'base' })
+})
+
+test('fillRun copies shell comments as is and fills around them', () => {
+  assert.deepEqual(fillRun("# it's a comment\necho {base}", { base: 'm' }), { command: "# it's a comment\necho 'm'" })
+  assert.deepEqual(fillRun('echo {base} # "{x}"', { base: 'm' }), { command: `echo 'm' # "{x}"` })
+  assert.deepEqual(fillRun('echo a;# {x}\necho {base}', { base: 'm' }), { command: "echo a;# {x}\necho 'm'" })
+  assert.deepEqual(fillRun('echo a#{base}', { base: 'm' }), { command: "echo a#'m'" })
+  assert.deepEqual(fillRun('echo "# {base}"', { base: 'm' }), { unsafe: 'base' })
+})

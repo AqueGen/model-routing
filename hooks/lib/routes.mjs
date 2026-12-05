@@ -19,37 +19,55 @@ export function splitHeader(prompt) {
 
 export const shQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 
-function unsafeKey(run) {
-  let sq = false, dq = false, bt = false, depth = 0
-  for (let i = 0; i < run.length; i++) {
-    const c = run[i]
-    if (c === '{' && (sq || dq || bt || depth)) {
-      const m = /^\{([a-z][a-z0-9_-]*)\}/.exec(run.slice(i))
-      if (m) return m[1]
-    }
-    if (sq) { if (c === "'") sq = false; continue }
-    if (c === '\\') i++
-    else if (c === "'" && !dq) sq = true
-    else if (c === '"') dq = !dq
-    else if (c === '`') bt = !bt
-    else if (c === '$' && run[i + 1] === '(') { depth++; i++ }
-    else if (c === ')' && depth) depth--
-  }
-  return null
-}
+const placeholderAt = (run, i) => /^\{([a-z][a-z0-9_-]*)\}/.exec(run.slice(i))
 
 export function fillRun(run, values) {
-  const unsafe = unsafeKey(run)
-  if (unsafe !== null) return { unsafe }
-  let missing = null
-  const command = run.replace(/\{([a-z][a-z0-9_-]*)\}/g, (_, key) => {
-    if (!Object.hasOwn(values, key)) {
-      missing ??= key
-      return ''
+  let out = '', missing = null
+  let sq = false, dq = false, bt = false, depth = 0, wordStart = true
+  for (let i = 0; i < run.length; ) {
+    const c = run[i]
+    const ph = c === '{' ? placeholderAt(run, i) : null
+    if (ph && (sq || dq || bt || depth)) return { unsafe: ph[1] }
+    if (sq) {
+      if (c === "'") sq = false
+      out += c
+      i++
+      continue
     }
-    return shQuote(values[key])
-  })
-  return missing === null ? { command } : { missing }
+    if (c === '\\') {
+      const escaped = placeholderAt(run, i + 1)
+      if (escaped) return { unsafe: escaped[1] }
+      out += run.slice(i, i + 2)
+      i += 2
+      wordStart = false
+      continue
+    }
+    if (ph) {
+      const key = ph[1]
+      if (Object.hasOwn(values, key)) out += shQuote(values[key])
+      else missing ??= key
+      i += ph[0].length
+      wordStart = false
+      continue
+    }
+    const top = !dq && !bt && !depth
+    if (c === '#' && top && wordStart) {
+      const nl = run.indexOf('\n', i)
+      const end = nl === -1 ? run.length : nl
+      out += run.slice(i, end)
+      i = end
+      continue
+    }
+    if (c === "'" && !dq) sq = true
+    else if (c === '"') dq = !dq
+    else if (c === '`') bt = !bt
+    else if (c === '$' && run[i + 1] === '(') { depth++; out += c; i++ }
+    else if (c === ')' && depth) depth--
+    wordStart = top && !sq && !dq && /[\s;&|()<>]/.test(c)
+    out += run[i]
+    i++
+  }
+  return missing === null ? { command: out } : { missing }
 }
 
 export async function pickExecutor({ chain, executors, available }) {
