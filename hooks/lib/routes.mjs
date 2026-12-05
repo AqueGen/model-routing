@@ -20,7 +20,7 @@ export function splitHeader(prompt) {
 export const shQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 
 // A word of these characters means the same to bash in any context, so it goes in unquoted.
-export const SAFE_VALUE = /^[A-Za-z0-9][A-Za-z0-9._/:@+=,~-]*$/
+export const SAFE_VALUE = /^[A-Za-z0-9][A-Za-z0-9._/:@+,~-]*$/
 
 // header: untrusted prompt header values, inserted as is after the charset check.
 // trusted: plugin values (brief, cwd), single-quoted; they win over a header key of the same name.

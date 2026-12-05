@@ -128,7 +128,7 @@ const arithmetic = new Set(['arith', 'dblBracket', 'let', 'oldArith'])
 const bash = (command) => spawnSync('bash', ['-c', command], { encoding: 'utf8' })
 
 test('every bypass template refuses each payload value', () => {
-  for (const value of ['$(echo PWNED>&2)', 'a[$(echo PWNED>&2)]', "x'y", '-o/tmp/x', 'a b', 'a;b', '`id`', 'a\nb', 'café', '']) {
+  for (const value of ['$(echo PWNED>&2)', 'a[$(echo PWNED>&2)]', "x'y", '-o/tmp/x', 'a b', 'a;b', '`id`', 'a\nb', 'café', '', 'PATH=/tmp/x', 'a=b']) {
     for (const [name, run] of Object.entries(bypassTemplates)) {
       assert.deepEqual(fillRun(run, { base: value }, {}), { invalid: 'base' }, `${name} ${JSON.stringify(value)}`)
     }
@@ -136,7 +136,7 @@ test('every bypass template refuses each payload value', () => {
 })
 
 test('an allowed value runs as plain text in every non-arithmetic template', () => {
-  for (const value of ['main', 'feature/x-1.2', 'v1.0+build=2,a~b@c:d']) {
+  for (const value of ['main', 'feature/x-1.2', 'v1.0+build,a~b@c:d']) {
     for (const [name, run] of Object.entries(bypassTemplates)) {
       if (arithmetic.has(name)) continue
       const { command } = fillRun(run, { base: value }, {})

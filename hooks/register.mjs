@@ -165,7 +165,7 @@ async function routeRole($, e, config, role) {
   const { values, body } = splitHeader(e.prompt ?? '')
   const filled = fillRun(ex.run, values, { brief: briefFile, cwd: await $.session.cwd() })
   if (filled.invalid) {
-    return { deny: `model-routing: the value of \`${filled.invalid}\` is not allowed. Use letters, digits and . _ / : @ + = , ~ - only, not starting with -.` }
+    return { deny: `model-routing: the value of \`${filled.invalid}\` is not allowed. Use letters, digits and . _ / : @ + , ~ - only, not starting with -.` }
   }
   if (filled.missing) {
     return { deny: `model-routing: the ${picked.name} command needs \`${filled.missing}\`. Add \`${filled.missing}: <value>\` as the first line of the prompt and call again.` }

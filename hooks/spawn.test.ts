@@ -344,6 +344,6 @@ test('a header value outside the safe charset refuses and names the key', async 
   last = null
   const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
   const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: $(echo PWNED>&2)\nx' }, files)
-  expect(r.deny).toBe('model-routing: the value of `base` is not allowed. Use letters, digits and . _ / : @ + = , ~ - only, not starting with -.')
+  expect(r.deny).toBe('model-routing: the value of `base` is not allowed. Use letters, digits and . _ / : @ + , ~ - only, not starting with -.')
   expect(last).toBeNull()
 })
