@@ -369,3 +369,26 @@ test('a skipped first executor shows on its role with a retry that clears the sk
   expect(state.checks).toEqual({})
   await ui.unmount()
 })
+
+test('with two skipped executors the label names the executor the dispatch would pick', async ($, on) => {
+  const until = Date.now() + 20 * 60000
+  const files: Record<string, string> = {
+    [CONFIG_FILE]: '{"executors":{"codex":{"run":"x"},"grok":{"run":"y"}},"routes":{"advisor":["codex","grok","self"]}}',
+    [STATE_FILE]: JSON.stringify({ failed: { codex: until, grok: until }, checks: {}, chosen: { advisor: { name: 'grok', note: '' } } }),
+  }
+  dataFs($, on, files)
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: /^advisor: self \(codex failed a run/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a stale + press does not replace an executor added since the render', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{}' }
+  dataFs($, on, files)
+  await startWith($, on, 'codex\n')
+  const ui = await mount($)
+  files[CONFIG_FILE] = '{"executors":{"codex":{"run":"mine"}}}'
+  await ui.press({ key: 'add:codex' })
+  expect(JSON.parse(files[CONFIG_FILE]).executors).toEqual({ codex: { run: 'mine' } })
+  await ui.unmount()
+})

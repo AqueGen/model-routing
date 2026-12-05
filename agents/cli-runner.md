@@ -14,8 +14,10 @@ instruction, then a `start:` command and a `wait:` command. Rules:
 
 - Use the Bash tool in the foreground with `timeout: 600000`. Never set
   `run_in_background`: your reply ends your run.
-- Run the start command exactly once, exactly as given. It starts the job in
-  the background and prints nothing.
+- Run the start command exactly once, exactly as given, as one Bash call. It
+  starts the job in the background and prints nothing. If it prints a line
+  `model-routing-exit: <code>`, the job did not start: reply with that output
+  unchanged and stop.
 - Run the wait command exactly as given. While its whole output is
   `model-routing-still-running`, run the same wait command again, up to the
   limit the prompt names. Never run anything else, never edit a command.

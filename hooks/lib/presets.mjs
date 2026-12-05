@@ -28,10 +28,11 @@ export function resolveExecutor(ex) {
 
 export function addPreset(config, name) {
   const p = PRESETS[name]
-  if (!p) return null
+  if (!p || Object.hasOwn(config.executors, name)) return null
   const routes = { ...config.routes }
   for (const role of p.roles) {
-    const key = Object.keys(routes).find((k) => k.slice(k.lastIndexOf(':') + 1) === role) ?? `model-routing:${role}`
+    const agent = `model-routing:${role}`
+    const key = Object.keys(routes).find((k) => (k.includes(':') ? k === agent : k === role)) ?? agent
     const chain = routes[key] ?? ['self']
     routes[key] = chain.includes(name) ? chain : [...chain, name]
   }

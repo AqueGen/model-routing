@@ -179,10 +179,9 @@ async function routeRole($, e, config, role) {
   await $.fs.write(briefFile, body)
   const base = `${dir}/runs/${id}`
   const cmds = runnerCommands(filled.command, base)
-  await $.fs.write(`${base}.sh`, cmds.script)
   const prompt = [
     `model-routing-executor: ${picked.name}`,
-    `Use the Bash tool in the foreground (timeout 600000, never run_in_background). Run the start command once. Then run the wait command; while its whole output is \`${STILL_RUNNING}\`, run the wait command again, at most ${MAX_WAITS} times in all. Reply with the last wait output unchanged; it ends with \`model-routing-exit: <code>\`.`,
+    `Use the Bash tool in the foreground (timeout 600000, never run_in_background). Run the start command once, as one Bash call. If it prints a line \`model-routing-exit: <code>\`, reply with its output unchanged and stop. Otherwise run the wait command; while its whole output is \`${STILL_RUNNING}\`, run the wait command again, at most ${MAX_WAITS} times in all. Reply with the last wait output unchanged; it ends with \`model-routing-exit: <code>\`.`,
     'start:',
     cmds.start,
     'wait:',
@@ -420,9 +419,19 @@ export function register(on) {
               const first = chain[0]
               const live = first === 'self' ? null : availability(state, first, now)
               const blocked = live && !live.ok
-              const second = chain.find((n) => n !== first) ?? first
+              const fallback = () => {
+                for (const n of chain.slice(1)) {
+                  if (n === 'self') return n
+                  const ex = resolveExecutor(config.executors[n])
+                  if (!ex) continue
+                  const a = availability(state, n, now)
+                  if (a && !a.ok) continue
+                  return !a && ex.check ? `${n}?` : n
+                }
+                return 'none'
+              }
               const chosen = typeof c?.name === 'string' && c.name ? c.name : first
-              const name = blocked && chosen === first ? second : chosen
+              const name = blocked ? fallback() : chosen
               const short = k.slice(k.lastIndexOf(':') + 1)
               const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short
               const raw = blocked ? `${first} ${live.reason}` : name !== first && typeof c?.note === 'string' ? c.note : ''
