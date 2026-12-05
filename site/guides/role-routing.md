@@ -44,6 +44,24 @@ Routing is off when `routes` is empty or `isOn` is `false`.
 
 With this file a review goes to Codex while Codex is available, and runs as a normal `reviewer` when it is not. An advisor call goes to Grok first, then to the advisor agent on opus.
 
+## Presets and found tools
+
+The plugin knows three tools. An executor can name one with `preset` instead of writing the command:
+
+| Preset | Command | Check | Added to |
+| --- | --- | --- | --- |
+| `codex` | `codex exec --sandbox read-only --skip-git-repo-check - < {brief}` | `codex login status` | reviewer, advisor |
+| `grok` | `grok --prompt-file {brief} --permission-mode dontAsk --tools read_file --no-memory --disable-web-search --no-auto-update --cwd {cwd}` | none | advisor |
+| `gemini` | `gemini --skip-trust -p "Answer the brief above." --approval-mode plan -o text < {brief}` | none | advisor |
+
+```json
+{ "executors": { "codex": { "preset": "codex", "check": "my-codex-limits-check" } } }
+```
+
+Fields you write next to `preset` replace the preset's own, as `check` does here.
+
+At session start the plugin looks for `codex`, `grok` and `gemini` on your PATH. A tool that is found and not yet an executor gets a `+ <name>` button in the band. A press adds `{ "preset": "<name>" }` and puts the name after `self` in the routes of the roles in the table, so Claude Code stays the default and the role button switches to the tool. The `×` button sets `"discover": false` and hides the offers; set it back to `true` to see them again.
+
 ## Checks
 
 An executor with a `check` is available only while the check passes. The check runs as `bash -c <check>` with a 60 second timeout.
@@ -56,7 +74,7 @@ An executor without a `check` is available unless it failed a run in the last 30
 
 ## Command executors
 
-A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once in the foreground and returns the output unchanged. The plugin wraps the command so that bash itself prints the last line `model-routing-exit: <code>`. A command gets at most 10 minutes, the Bash tool's limit. A longer run ends with `model-routing-exit: unknown`, and the executor is not marked as failed. To run a long job in the background, dispatch the role with `run_in_background`: the runner still waits in its own run.
+A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. The plugin writes the command to a script in `${CLAUDE_PLUGIN_DATA}/runs/` and gives the runner two commands. The start command runs the script detached. The wait command waits up to about 9 minutes; it prints the output and a last line `model-routing-exit: <code>` when the script has ended, or `model-routing-still-running`. The runner repeats the wait command up to 12 times, so a command gets about 110 minutes. A longer run ends with `model-routing-exit: unknown`, and the executor is not marked as failed. Run files are deleted after 7 days.
 
 The command may use placeholders in braces. A header line value is put in the command as is, so it may use only letters, digits and `. _ / : @ + , ~ -`, and must not start with `-`. Such a value is one word that means the same to bash anywhere in the command. Any other value is refused. `{brief}` and `{cwd}` are put in single quotes by the plugin, so write them as separate unquoted words: `< {brief}` and `--cwd {cwd}`, not `"--cwd={cwd}"`. A header line can't replace `{brief}` or `{cwd}`.
 
@@ -122,15 +140,15 @@ The failure is detected from the `model-routing-exit:` line. A foreground run is
 
 ## The band
 
-A `roles` row appears in the band only when a route names an executor besides `self`. Each such role has one button; a route that holds only `self` gets none.
+A `roles` row appears in the band only when a route names an executor besides `self`, or when a found tool is offered (see [Presets and found tools](#presets-and-found-tools)). Each such role has one button; a route that holds only `self` gets none.
 
 To keep Claude Code as the default and switch to your own executor by hand, put `self` first, for example `"model-routing:reviewer": ["self", "codex-review"]`. A press makes `codex-review` first; the next press brings `self` back.
 
 ```text
-roles reviewer: self (codex-review BLOCKED: week)   advisor: grok-advisor
+roles reviewer: self (codex-review BLOCKED: week) retry codex-review   advisor: grok-advisor   add + gemini ×
 ```
 
-The label is `<role>: <name>`. `<role>` is the route key after its last colon, or the whole key when two keys would get the same short name. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. When a fallback ran, the label ends with `(<note>)`: why the earlier executor was skipped, cut to 40 characters. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
+The label is `<role>: <name>`. `<role>` is the route key after its last colon, or the whole key when two keys would get the same short name. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. When the first executor is skipped right now (its check failed in the last 5 minutes, or it failed a run in the last 30), the label shows the executor that runs instead and ends with `(<first> <reason>)`, and a `retry <first>` button follows. The retry button clears the skip and the cached check, so the next call tries the first executor again. When a fallback ran for another reason, the label ends with the note of that dispatch. Notes are cut to 40 characters. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
 
 ## Tell Claude to use the roles
 

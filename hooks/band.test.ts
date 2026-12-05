@@ -320,3 +320,52 @@ test('a role press rotates the chain the file holds now, not the one rendered', 
   expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ advisor: ['grok'] })
   await ui.unmount()
 })
+
+const startWith = async ($: any, on: any, stdout: string) => {
+  on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
+  on('fs.list', async () => ({ value: [] }) as any)
+  on('process.run', async () => ({ value: { exitCode: 0, stdout, stderr: '' } }) as any)
+  await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: false })
+}
+
+test('found tools are offered; a press adds the preset after self, the cross hides the offers', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"mine":1}' }
+  dataFs($, on, files)
+  await startWith($, on, 'codex\ngrok\n')
+  let ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: '+ codex' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: '+ grok' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: '+ gemini' })).toBeUndefined()
+  await ui.press({ key: 'add:codex' })
+  const saved = JSON.parse(files[CONFIG_FILE])
+  expect(saved.executors).toEqual({ codex: { preset: 'codex' } })
+  expect(saved.routes).toEqual({ 'model-routing:reviewer': ['self', 'codex'], 'model-routing:advisor': ['self', 'codex'] })
+  expect(saved.mine).toBe(1)
+  await ui.unmount()
+  ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: '+ codex' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: 'reviewer: self' })).toBeDefined()
+  await ui.press({ key: 'add:hide' })
+  expect(JSON.parse(files[CONFIG_FILE]).discover).toBe(false)
+  await ui.unmount()
+  ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: '+ grok' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a skipped first executor shows on its role with a retry that clears the skip', async ($, on) => {
+  const until = Date.now() + 20 * 60000
+  const files: Record<string, string> = {
+    [CONFIG_FILE]: '{"executors":{"codex":{"run":"x"}},"routes":{"reviewer":["codex","self"]}}',
+    [STATE_FILE]: JSON.stringify({ failed: { codex: until }, checks: { codex: { ok: true, reason: '', at: 0 } }, chosen: {} }),
+  }
+  dataFs($, on, files)
+  const ui = await mount($)
+  const btn = await ui.find({ type: 'Button', text: /^reviewer: self \(codex failed a run, skipped until \d\d:\d\d\)$/ })
+  expect(btn).toBeDefined()
+  await ui.press({ key: 'retry:codex' })
+  const state = JSON.parse(files[STATE_FILE])
+  expect(state.failed).toEqual({})
+  expect(state.checks).toEqual({})
+  await ui.unmount()
+})

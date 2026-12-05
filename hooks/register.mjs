@@ -6,6 +6,10 @@ import { migrateLegacy } from './lib/migrate.mjs'
 import { fillRun, pickExecutor, routeFor, splitHeader } from './lib/routes.mjs'
 import { availability, readState, updateState } from './lib/route-state.mjs'
 import { checkExecutor } from './lib/run-check.mjs'
+import { PRESETS, addPreset, isPreset, missingPresets, resolveExecutor } from './lib/presets.mjs'
+import { STILL_RUNNING, runnerCommands } from './lib/runs.mjs'
+
+const MAX_WAITS = 12
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
@@ -14,6 +18,7 @@ let keptLogged = false
 const sources = new Map()
 const types = new Map()
 const stats = { five: null, week: null }
+let found = []
 
 async function claudeDir($) {
   const own = (await $.env.get('CLAUDE_CONFIG_DIR'))?.trim()
@@ -131,8 +136,9 @@ async function routeRole($, e, config, role) {
   const sleep = (ms) => $.clock.sleep(ms)
   const state = await readState(fs, file)
   const reasons = {}
+  const executors = Object.fromEntries(Object.entries(config.executors).map(([k, v]) => [k, resolveExecutor(v)]))
   const available = async (name) => {
-    const ex = config.executors[name]
+    const ex = executors[name]
     let a = availability(state, name, Date.now())
     if (!a && !ex.check) a = { ok: true, reason: '' }
     a ??= await checkExecutor(name, ex.check, {
@@ -146,7 +152,7 @@ async function routeRole($, e, config, role) {
     reasons[name] = a.reason
     return a
   }
-  const picked = await pickExecutor({ chain: config.routes[role], executors: config.executors, available })
+  const picked = await pickExecutor({ chain: config.routes[role], executors, available })
   if (picked.name === null) {
     const list = picked.skipped.map((s) => `${s.name}: ${s.reason}`).join('; ')
     return { deny: `model-routing: no executor is available for ${role}. ${list}. Nothing ran. Tell the user, or call again after the limits reset.` }
@@ -171,18 +177,28 @@ async function routeRole($, e, config, role) {
     return { deny: `model-routing: the ${picked.name} command needs \`${filled.missing}\`. Add \`${filled.missing}: <value>\` as the first line of the prompt and call again.` }
   }
   await $.fs.write(briefFile, body)
+  const base = `${dir}/runs/${id}`
+  const cmds = runnerCommands(filled.command, base)
+  await $.fs.write(`${base}.sh`, cmds.script)
   const prompt = [
     `model-routing-executor: ${picked.name}`,
-    'Run this command exactly once with the Bash tool in the foreground (timeout 600000, never run_in_background), then reply with its full output unchanged. The command prints its last line `model-routing-exit: <code>` itself:',
-    `(\n${filled.command}\n) 2>&1; echo "model-routing-exit: $?"`,
+    `Use the Bash tool in the foreground (timeout 600000, never run_in_background). Run the start command once. Then run the wait command; while its whole output is \`${STILL_RUNNING}\`, run the wait command again, at most ${MAX_WAITS} times in all. Reply with the last wait output unchanged; it ends with \`model-routing-exit: <code>\`.`,
+    'start:',
+    cmds.start,
+    'wait:',
+    cmds.wait,
   ].join('\n')
   return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt }, save }
 }
 
 async function cleanBriefs($, dir) {
   const old = Date.now() - WEEK_MS
-  for (const f of await $.fs.list(`${dir}/briefs`)) {
-    if (f.kind === 'file' && f.mtimeMs < old) await $.fs.remove(`${dir}/briefs/${f.name}`)
+  for (const sub of ['briefs', 'runs']) {
+    let files = []
+    try { files = await $.fs.list(`${dir}/${sub}`) } catch {}
+    for (const f of files) {
+      if (f.kind === 'file' && f.mtimeMs < old) await $.fs.remove(`${dir}/${sub}/${f.name}`)
+    }
   }
 }
 
@@ -307,6 +323,14 @@ export function register(on) {
       const dataDir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
       if (dataDir) await cleanBriefs($, dataDir)
     } catch {}
+    try {
+      if ((await readConfig($)).discover) {
+        const probe = Object.entries(PRESETS).map(([n, p]) => `command -v ${p.bin} >/dev/null 2>&1 && echo ${n}`).join('; ')
+        const { stdout } = await $.process.run(['bash', '-c', `${probe}; true`], { timeoutMs: 10000 })
+        found = String(stdout ?? '').split('\n').map((s) => s.trim()).filter(isPreset)
+        refresh($)
+      }
+    } catch {}
     return next(e)
   })
 
@@ -354,31 +378,72 @@ export function register(on) {
       ],
     })
     const keys = Object.keys(config.routes).filter((k) => config.routes[k].some((n) => n !== 'self'))
+    const offers = config.discover ? missingPresets(config, found) : []
     let roles = null
-    if (keys.length) {
-      let chosen = {}
+    if (keys.length || offers.length) {
+      let state = { chosen: {}, failed: {}, checks: {} }
+      let stateFile = null
       try {
         const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
-        if (dir) chosen = (await readState(stateFs($), `${dir}/routing-state.json`)).chosen
+        if (dir) {
+          stateFile = `${dir}/routing-state.json`
+          state = await readState(stateFs($), stateFile)
+        }
       } catch {}
+      const clip = (s) => (s.length > 40 ? `${s.slice(0, 39)}…` : s)
+      const retry = (name) => Button({
+        key: `retry:${name}`,
+        label: `retry ${name}`,
+        variant: 'secondary',
+        dimColor: true,
+        onPress: async () => {
+          try {
+            if (stateFile) {
+              await updateState(stateFs($), stateFile, (s) => {
+                const { [name]: _f, ...failed } = s.failed
+                const { [name]: _c, ...checks } = s.checks
+                return { ...s, failed, checks }
+              }, (ms) => $.clock.sleep(ms))
+            }
+          } catch {}
+          refresh($)
+        },
+      })
       try {
+        const now = Date.now()
         roles = Box({
           children: [
             dim('roles '),
             ...keys.flatMap((k, i) => {
               const chain = config.routes[k]
-              const c = chosen[k]
-              const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
+              const c = state.chosen[k]
+              const first = chain[0]
+              const live = first === 'self' ? null : availability(state, first, now)
+              const blocked = live && !live.ok
+              const second = chain.find((n) => n !== first) ?? first
+              const chosen = typeof c?.name === 'string' && c.name ? c.name : first
+              const name = blocked && chosen === first ? second : chosen
               const short = k.slice(k.lastIndexOf(':') + 1)
               const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short
-              const raw = name !== chain[0] && typeof c?.note === 'string' ? c.note : ''
-              const note = raw ? ` (${raw.length > 40 ? `${raw.slice(0, 39)}…` : raw})` : ''
-              const btn = toggle(`role:${k}`, `${label}: ${name}${note}`, name === chain[0], (cfg) => {
+              const raw = blocked ? `${first} ${live.reason}` : name !== first && typeof c?.note === 'string' ? c.note : ''
+              const note = raw ? ` (${clip(raw)})` : ''
+              const btn = toggle(`role:${k}`, `${label}: ${name}${note}`, name === first, (cfg) => {
                 const cur = cfg.routes[k]
                 return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
               })
-              return i ? [dim('  '), btn] : [btn]
+              return [...(i ? [dim('  ')] : []), btn, ...(blocked ? [dim(' '), retry(first)] : [])]
             }),
+            ...(offers.length
+              ? [
+                  dim(keys.length ? '   add ' : 'add '),
+                  ...offers.flatMap((n, i) => [
+                    ...(i ? [dim(' ')] : []),
+                    toggle(`add:${n}`, `+ ${n}`, false, (cfg) => addPreset(cfg, n)),
+                  ]),
+                  dim(' '),
+                  toggle('add:hide', '×', false, (cfg) => ({ ...cfg, discover: false })),
+                ]
+              : []),
           ],
         })
       } catch {
