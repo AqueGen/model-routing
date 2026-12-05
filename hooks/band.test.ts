@@ -264,9 +264,22 @@ test('routes add a roles row with one button per role, the chosen executor and i
 
   files[STATE_FILE] = '{"chosen":{"reviewer":{"name":"codex","note":"5h 40%"}}}'
   ui = await mount($)
-  const ok = await ui.find({ type: 'Button', text: 'reviewer: codex (5h 40%)' })
+  const ok = await ui.find({ type: 'Button', text: 'reviewer: codex' })
   expect(ok).toBeDefined()
   expect((ok as any).props?.dimColor ?? (ok as any).dimColor).toBe(false)
+  await ui.unmount()
+})
+
+test('a role label uses the short role name and clips a long fallback note', async ($, on) => {
+  const files: Record<string, string> = {
+    [CONFIG_FILE]: '{"routes":{"model-routing:reviewer":["codex","self"],"a:advisor":["x"],"b:advisor":["y"]}}',
+    [STATE_FILE]: `{"chosen":{"model-routing:reviewer":{"name":"self","note":"codex ${'z'.repeat(60)}"}}}`,
+  }
+  dataFs($, on, files)
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: `reviewer: self (codex ${'z'.repeat(33)}…)` })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: 'a:advisor: x' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: 'b:advisor: y' })).toBeDefined()
   await ui.unmount()
 })
 

@@ -49,7 +49,7 @@ With this file a review goes to Codex while Codex is available, and runs as a no
 An executor with a `check` is available only while the check passes. The check runs as `bash -c <check>` with a 60 second timeout.
 
 - Exit code 0 means available. Any other exit code, a timeout or a start failure means not available.
-- The first line the check prints is the reason or note. It shows in the band and in the refusal text.
+- The first line the check prints is the reason. When the check fails, it shows in the refusal text and, after a fallback, in the band.
 - The result is cached for 5 minutes in `${CLAUDE_PLUGIN_DATA}/routing-state.json`, so a check does not run on every dispatch.
 
 An executor without a `check` is available unless it failed a run in the last 30 minutes. Checks and command executors need a `bash` on your PATH, for example Git Bash on Windows.
@@ -125,10 +125,10 @@ The failure is detected from the `model-routing-exit:` line. A foreground run is
 A `roles` row appears in the band only when `routes` is not empty. Each role has one button:
 
 ```text
-roles model-routing:reviewer: codex-review (limits ok)   model-routing:advisor: grok-advisor
+roles reviewer: self (codex-review BLOCKED: week)   advisor: grok-advisor
 ```
 
-The label is `<key>: <name> (<note>)`, where `<key>` is the route key exactly as written in `routes`. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. The note is the reason line of the check, or, when a fallback ran, why the earlier executor was skipped. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
+The label is `<role>: <name>`. `<role>` is the route key after its last colon, or the whole key when two keys would get the same short name. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. When a fallback ran, the label ends with `(<note>)`: why the earlier executor was skipped, cut to 40 characters. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
 
 ## Tell Claude to use the roles
 
