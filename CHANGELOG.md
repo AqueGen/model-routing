@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.2](https://github.com/AqueGen/model-routing/compare/v0.21.1...v0.21.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* band hides roles whose chain holds only self ([#87](https://github.com/AqueGen/model-routing/issues/87)) ([a867429](https://github.com/AqueGen/model-routing/commit/a86742903f4e712e3bc436183c3f273d9da3a7e8))
+* cli-runner runs the command in the foreground and bash prints the exit line ([#85](https://github.com/AqueGen/model-routing/issues/85)) ([60575b4](https://github.com/AqueGen/model-routing/commit/60575b4201af3ee54126504087e715acf294961b))
+
 ## [0.21.1](https://github.com/AqueGen/model-routing/compare/v0.21.0...v0.21.1) (2026-12-05)
 
 
