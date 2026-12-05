@@ -249,6 +249,7 @@ test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, 
   expect(last.prompt).toContain('--base main --cwd')
   expect(last.prompt).toContain("--cwd 'C:/work'")
   expect(last.prompt.startsWith('model-routing-executor: codex\n')).toBe(true)
+  expect(last.prompt).toMatch(/\n\(\n.+\n\) 2>&1; echo "model-routing-exit: \$\?"$/)
   expect(files[`${DATA}/briefs/tu1.md`]).toBe('review it')
   expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'codex', note: '5h 10%' })
 })

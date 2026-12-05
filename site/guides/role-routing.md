@@ -56,7 +56,7 @@ An executor without a `check` is available unless it failed a run in the last 30
 
 ## Command executors
 
-A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once and returns the output unchanged, with a last line `model-routing-exit: <code>`.
+A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once in the foreground and returns the output unchanged. The plugin wraps the command so that bash itself prints the last line `model-routing-exit: <code>`. A command gets at most 10 minutes, the Bash tool's limit. A longer run ends with `model-routing-exit: unknown`, and the executor is not marked as failed. To run a long job in the background, dispatch the role with `run_in_background`: the runner still waits in its own run.
 
 The command may use placeholders in braces. A header line value is put in the command as is, so it may use only letters, digits and `. _ / : @ + , ~ -`, and must not start with `-`. Such a value is one word that means the same to bash anywhere in the command. Any other value is refused. `{brief}` and `{cwd}` are put in single quotes by the plugin, so write them as separate unquoted words: `< {brief}` and `--cwd {cwd}`, not `"--cwd={cwd}"`. A header line can't replace `{brief}` or `{cwd}`.
 
