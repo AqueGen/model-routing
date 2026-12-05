@@ -116,6 +116,14 @@ function stateFs($) {
 async function routeSpawn($, e, config) {
   const role = Object.keys(config.routes).find((k) => routeFor({ [k]: [] }, e.subagentType))
   if (role === undefined) return null
+  try {
+    return await routeRole($, e, config, role)
+  } catch (err) {
+    return { deny: `model-routing: routing ${role} failed (${err?.message ?? err}). Nothing ran. Tell the user, or call again.` }
+  }
+}
+
+async function routeRole($, e, config, role) {
   const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
   if (!dir) return null
   const fs = stateFs($)
@@ -156,6 +164,9 @@ async function routeSpawn($, e, config) {
   const briefFile = `${dir}/briefs/${id}.md`
   const { values, body } = splitHeader(e.prompt ?? '')
   const filled = fillRun(ex.run, { ...values, brief: briefFile, cwd: await $.session.cwd() })
+  if (filled.unsafe) {
+    return { deny: `model-routing: the ${picked.name} command uses \`{${filled.unsafe}}\` inside quotes or a subshell. Put each placeholder as a separate unquoted word.` }
+  }
   if (filled.missing) {
     return { deny: `model-routing: the ${picked.name} command needs \`${filled.missing}\`. Add \`${filled.missing}: <value>\` as the first line of the prompt and call again.` }
   }
@@ -350,22 +361,26 @@ export function register(on) {
         const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
         if (dir) chosen = (await readState(stateFs($), `${dir}/routing-state.json`)).chosen
       } catch {}
-      roles = Box({
-        children: [
-          dim('roles '),
-          ...keys.flatMap((k, i) => {
-            const chain = config.routes[k]
-            const c = chosen[k]
-            const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
-            const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
-            const btn = toggle(`role:${k}`, `${k}: ${name}${note}`, name === chain[0], (cfg) => {
-              const cur = cfg.routes[k]
-              return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
-            })
-            return i ? [dim('  '), btn] : [btn]
-          }),
-        ],
-      })
+      try {
+        roles = Box({
+          children: [
+            dim('roles '),
+            ...keys.flatMap((k, i) => {
+              const chain = config.routes[k]
+              const c = chosen[k]
+              const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
+              const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
+              const btn = toggle(`role:${k}`, `${k}: ${name}${note}`, name === chain[0], (cfg) => {
+                const cur = cfg.routes[k]
+                return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
+              })
+              return i ? [dim('  '), btn] : [btn]
+            }),
+          ],
+        })
+      } catch {
+        roles = null
+      }
     }
     const theirs = await next(e)
     return Box({

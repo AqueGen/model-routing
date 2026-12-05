@@ -90,3 +90,16 @@ test('pickExecutor returns name null when nothing is left', async () => {
   })
   assert.deepEqual(r, { name: null, skipped: [{ name: 'a', reason: 'down' }] })
 })
+
+test('fillRun refuses a placeholder inside quotes, a subshell or backticks', () => {
+  const vals = { a: 'x', b: 'y' }
+  for (const run of ['x "{a}"', 'x "--p={a}"', "x '{a}'", 'x $(cat {a})', 'x `cat {a}`', 'x "$(y {a})"', 'x "a" "{a}"']) {
+    assert.deepEqual(fillRun(run, vals), { unsafe: 'a' }, run)
+  }
+})
+
+test('fillRun still fills unquoted placeholders next to quoted text and escapes', () => {
+  assert.deepEqual(fillRun("x \"lit\" {a} 'lit' < {b} $(date)", { a: 'p', b: 'q' }), { command: "x \"lit\" 'p' 'lit' < 'q' $(date)" })
+  assert.deepEqual(fillRun('x \\" {a}', { a: 'p' }), { command: "x \\\" 'p'" })
+  assert.deepEqual(fillRun('codex exec --sandbox read-only - < {brief}', { brief: '/b.md' }), { command: "codex exec --sandbox read-only - < '/b.md'" })
+})

@@ -19,7 +19,28 @@ export function splitHeader(prompt) {
 
 export const shQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 
+function unsafeKey(run) {
+  let sq = false, dq = false, bt = false, depth = 0
+  for (let i = 0; i < run.length; i++) {
+    const c = run[i]
+    if (c === '{' && (sq || dq || bt || depth)) {
+      const m = /^\{([a-z][a-z0-9_-]*)\}/.exec(run.slice(i))
+      if (m) return m[1]
+    }
+    if (sq) { if (c === "'") sq = false; continue }
+    if (c === '\\') i++
+    else if (c === "'" && !dq) sq = true
+    else if (c === '"') dq = !dq
+    else if (c === '`') bt = !bt
+    else if (c === '$' && run[i + 1] === '(') { depth++; i++ }
+    else if (c === ')' && depth) depth--
+  }
+  return null
+}
+
 export function fillRun(run, values) {
+  const unsafe = unsafeKey(run)
+  if (unsafe !== null) return { unsafe }
   let missing = null
   const command = run.replace(/\{([a-z][a-z0-9_-]*)\}/g, (_, key) => {
     if (!Object.hasOwn(values, key)) {

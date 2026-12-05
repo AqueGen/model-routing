@@ -591,11 +591,12 @@ try {
   let failedNote = null;
   try {
     const res = event.tool_response;
+    if (res?.agentType !== "model-routing:cli-runner") throw 0;
     const body = typeof res === "string" ? res
       : typeof res?.handbackReport?.text === "string" ? res.handbackReport.text
       : Array.isArray(res?.content) ? res.content.map((c) => c?.text ?? "").join("\n")
       : typeof res?.content === "string" ? res.content : "";
-    const routed = typeof res?.prompt === "string" ? res.prompt : input.prompt;
+    const routed = typeof res.prompt === "string" ? res.prompt : input.prompt;
     failedNote = await markFailedRun(dir, routed, body);
   } catch {}
   const text = [

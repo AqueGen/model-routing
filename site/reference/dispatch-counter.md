@@ -36,13 +36,13 @@ Coverage note: dispatch counts see Agent-tool dispatches only (the hook matches 
 
 ## Failed role-routing runs
 
-The same PostToolUse hook reads the result of a [role routing](/guides/role-routing) command run. When the last line is `model-routing-exit: <code>` with a code other than 0, it marks the executor as failed for 30 minutes in `routing-state.json` and prints one line, as `systemMessage` and `additionalContext`:
+The same PostToolUse hook reads the result of a [role routing](/guides/role-routing) command run, only when the tool response has `agentType` `model-routing:cli-runner`; any other agent is ignored. It reads the routed prompt from `tool_response.prompt` and the output from `tool_response.handbackReport.text`. When the last line is `model-routing-exit: <code>` with a code other than 0, it marks the executor as failed for 30 minutes in `routing-state.json` and prints one line, as `systemMessage` and `additionalContext`:
 
 ```text
 model-routing: <name> failed; the next call of this role goes to the next executor for 30 minutes.
 ```
 
-A run in the background never returns its result to this hook. A SubagentStop hook (matcher `model-routing:cli-runner`) reads the last message of the `cli-runner` agent instead, marks the failure the same way and prints the same line as a `systemMessage`. It does nothing for any other agent and writes nothing else.
+A run in the background never returns its result to this hook. A SubagentStop hook (matcher `model-routing:cli-runner`) reads the last `SubagentHandback` message in the subagent transcript (else `last_assistant_message`) instead, marks the failure the same way and prints the same line as a `systemMessage`. It does nothing for any other agent and writes nothing else.
 
 ## The dispatch report
 

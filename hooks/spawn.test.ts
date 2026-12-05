@@ -328,3 +328,20 @@ test('session.start removes briefs older than 7 days and keeps fresh ones', asyn
   await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: false })
   expect(removed).toEqual([`${DATA}/briefs/old.md`])
 })
+
+test('a matched CLI route whose brief write fails refuses instead of forwarding the original agent', async ($, on) => {
+  checkRun(0, '')(on)
+  last = null
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  Object.defineProperty(files, `${DATA}/briefs/tu1.md`, { set() { throw new Error('disk full') }, enumerable: true, configurable: true })
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nx' }, files)
+  expect(r.deny).toMatch(/^model-routing: routing reviewer failed (.+). Nothing ran. Tell the user, or call again.$/)
+  expect(last).toBeNull()
+})
+
+test('a placeholder inside quotes refuses and names the key', async ($, on) => {
+  checkRun(0, '')(on)
+  const files = routed('"executors":{"q":{"run":"q --f \\"{brief}\\""}},"routes":{"reviewer":["q"]}')
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'x' }, files)
+  expect(r.deny).toBe('model-routing: the q command uses `{brief}` inside quotes or a subshell. Put each placeholder as a separate unquoted word.')
+})

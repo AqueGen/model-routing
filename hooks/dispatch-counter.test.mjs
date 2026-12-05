@@ -1538,7 +1538,7 @@ function execRun(prompt, response) {
   try { state = JSON.parse(readFileSync(stateFile, "utf-8")); } catch {}
   return { cfg, out, state };
 }
-const textResponse = (text) => ({ status: "completed", content: [{ type: "text", text }] });
+const textResponse = (text) => ({ status: "completed", agentType: "model-routing:cli-runner", content: [{ type: "text", text }] });
 const EXEC_PROMPT = "model-routing-executor: codex\nRun this command exactly once.\ncodex exec hi";
 const FAIL_NOTE = "model-routing: codex failed; the next call of this role goes to the next executor for 30 minutes.";
 
@@ -1554,9 +1554,29 @@ test("a failed executor run is marked for 30 minutes and announced", () => {
   } finally { rmSync(r.cfg, { recursive: true, force: true }); }
 });
 
-test("a string response is read too", () => {
-  const r = execRun(EXEC_PROMPT, "out\nmodel-routing-exit: 2");
-  try { assert.ok(r.state.failed.codex > Date.now()); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+test("an ordinary agent whose prompt and output carry the markers writes no state and prints nothing", () => {
+  for (const resp of [{ status: "completed", agentType: "general-purpose", content: [{ type: "text", text: "x\nmodel-routing-exit: 1" }] }, "x\nmodel-routing-exit: 1", { status: "completed", content: [{ type: "text", text: "x\nmodel-routing-exit: 1" }] }]) {
+    const r = execRun(EXEC_PROMPT, resp);
+    try { assert.equal(r.state, null); assert.equal(r.out, ""); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("an executor name with spaces is taken whole", () => {
+  const r = execRun("model-routing-executor: review cli\nRun it.\nx", textResponse("boom\nmodel-routing-exit: 1"));
+  try {
+    assert.ok(r.state.failed["review cli"] > Date.now());
+    assert.match(JSON.parse(r.out).systemMessage, /^model-routing: review cli failed;/);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("a failure that cannot be saved says so", () => {
+  const cfg = freshConfigDir();
+  const data = join(cfg, "plugin-data");
+  mkdirSync(join(data, "routing-state.json"), { recursive: true });
+  try {
+    const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:cli-runner", prompt: EXEC_PROMPT }, tool_response: textResponse("model-routing-exit: 1") }));
+    assert.equal(JSON.parse(out).systemMessage, "model-routing: codex failed, but the skip could not be saved; the next call may try it again.");
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
 
 test("exit 0, no exit line, or a non-executor prompt marks nothing and adds no line", () => {

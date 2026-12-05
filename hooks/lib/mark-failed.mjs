@@ -15,12 +15,14 @@ const fs = {
 };
 
 export async function markFailedRun(dir, prompt, body) {
-  const name = String(prompt ?? "").match(/^model-routing-executor: (\S+)/)?.[1];
+  const name = String(prompt ?? "").split("\n")[0].match(/^model-routing-executor: (.+)$/)?.[1]?.trim();
   const code = String(body ?? "").split("\n").map((l) => l.trim()).filter(Boolean).pop()?.match(/^model-routing-exit: (\d+)$/)?.[1];
   if (!name || !code || Number(code) === 0) return null;
+  let saved = false;
   try {
     mkdirSync(dir, { recursive: true });
-    await updateState(fs, join(dir, "routing-state.json"), (s) => ({ ...s, failed: { ...s.failed, [name]: Date.now() + 30 * 60 * 1000 } }));
+    saved = await updateState(fs, join(dir, "routing-state.json"), (s) => ({ ...s, failed: { ...s.failed, [name]: Date.now() + 30 * 60 * 1000 } }));
   } catch {}
+  if (!saved) return `model-routing: ${name} failed, but the skip could not be saved; the next call may try it again.`;
   return `model-routing: ${name} failed; the next call of this role goes to the next executor for 30 minutes.`;
 }

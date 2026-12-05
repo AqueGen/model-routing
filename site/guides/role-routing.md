@@ -58,7 +58,7 @@ An executor without a `check` is available unless it failed a run in the last 30
 
 A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once and returns the output unchanged, with a last line `model-routing-exit: <code>`.
 
-The command may use placeholders in braces. Each value is put in single quotes, so a value with spaces or quotes is safe.
+The command may use placeholders in braces. Each value is put in single quotes, so a value with spaces or quotes is safe. For that reason a placeholder must be a separate unquoted word: put it outside double quotes, single quotes, `$(...)` and backticks. `< {brief}` and `--cwd {cwd}` are fine, `"--cwd={cwd}"` is refused.
 
 | Placeholder | Value |
 | --- | --- |
@@ -82,7 +82,7 @@ The brief files are written to `${CLAUDE_PLUGIN_DATA}/briefs/` and deleted after
 
 ## Refusals
 
-Routing refuses a dispatch in two cases. Nothing runs, and the text tells Claude what to do.
+Routing refuses a dispatch in four cases. Nothing runs, and the text tells Claude what to do.
 
 When no executor in the chain is available:
 
@@ -96,6 +96,18 @@ When a command needs a placeholder that the prompt does not provide:
 
 ```text
 model-routing: the <name> command needs `<key>`. Add `<key>: <value>` as the first line of the prompt and call again.
+```
+
+When a placeholder sits inside quotes or a subshell:
+
+```text
+model-routing: the <name> command uses `{<key>}` inside quotes or a subshell. Put each placeholder as a separate unquoted word.
+```
+
+When the route matched but preparing it failed, for example the brief file could not be written, the original agent is not run instead:
+
+```text
+model-routing: routing <role> failed (<error>). Nothing ran. Tell the user, or call again.
 ```
 
 ## A failed run
