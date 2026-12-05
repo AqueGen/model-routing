@@ -1,0 +1,122 @@
+# Role routing
+
+Role routing sends a dispatch of one agent type to an executor you choose: another agent, another model, or a command line tool such as Codex or Grok. It is off by default. Nothing changes until `routes` in `config.json` is not empty.
+
+It is an option for people who run other tools next to Claude. If you do not, skip this page.
+
+## How it works
+
+You define executors and routes in [`config.json`](/guides/configuration):
+
+- An **executor** is a name with either an agent (`{ "agent": ..., "model": ... }`) or a shell command (`{ "run": ... }`). Both take an optional `check`.
+- A **route** is an agent type with an ordered list of executor names. The first executor that is available wins. The name `self` means: run the dispatch as written, with no change.
+
+A route key matches the dispatched agent the same way `redirect` does. A key without a colon matches the agent's name after the last colon, so `reviewer` matches `model-routing:reviewer`. A key with a colon matches only that exact agent type.
+
+The routing is one hop. The executor you pick is final: it is not routed again. A [redirect](/guides/routing-modes#redirect) runs first, and the route sees the redirected agent type. A resumed agent and the agents a workflow script starts are never routed.
+
+Routing is off when `routes` is empty or `isOn` is `false`.
+
+## Example
+
+```json
+{
+  "executors": {
+    "codex-review": {
+      "run": "codex review --base {base}",
+      "check": "my-codex-limits-check"
+    },
+    "grok-advisor": {
+      "run": "grok --prompt-file {brief} --permission-mode dontAsk --tools read_file --no-memory --cwd {cwd}"
+    },
+    "opus-advisor": { "agent": "model-routing:advisor", "model": "opus" }
+  },
+  "routes": {
+    "model-routing:reviewer": ["codex-review", "self"],
+    "model-routing:advisor": ["grok-advisor", "opus-advisor"]
+  }
+}
+```
+
+- `codex-review` is a command executor. Replace `my-codex-limits-check` with a command of your own that exits 0 while Codex has room left.
+- `grok-advisor` runs Grok as a read-only advisor: it may only read files, and the flags turn off memory and prompts for permission. It sends the prompt and the files it reads to xAI. Use it only for work you are willing to send there.
+- `opus-advisor` is an agent executor. The advisor runs as before, but on opus. `model` is optional; without it the agent runs on its own model.
+
+With this file a review goes to Codex while Codex is available, and runs as a normal `reviewer` when it is not. An advisor call goes to Grok first, then to the advisor agent on opus.
+
+## Checks
+
+An executor with a `check` is available only while the check passes. The check runs as `bash -c <check>` with a 60 second timeout.
+
+- Exit code 0 means available. Any other exit code, a timeout or a start failure means not available.
+- The first line the check prints is the reason or note. It shows in the band and in the refusal text.
+- The result is cached for 5 minutes in `${CLAUDE_PLUGIN_DATA}/routing-state.json`, so a check does not run on every dispatch.
+
+An executor without a `check` is always available. Bash must be on your PATH; on Windows that means Git Bash.
+
+## Command executors
+
+A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once and returns the output unchanged, with a last line `model-routing-exit: <code>`.
+
+The command may use placeholders in braces. Each value is put in single quotes, so a value with spaces or quotes is safe.
+
+| Placeholder | Value |
+| --- | --- |
+| `{brief}` | Path of a file that holds the prompt you wrote, without the header lines. |
+| `{cwd}` | The session's working directory. |
+| `{name}` | Any header line key, see below. |
+
+Header lines are lines at the top of the prompt that look like `key: value`, where the key starts with a lowercase letter and has only lowercase letters, digits, `-` and `_`. They end at the first line that does not match. They are removed from the brief. For the example above, the prompt for a review starts with:
+
+```text
+base: main
+Review the changes on this branch for correctness bugs.
+```
+
+The brief files are written to `${CLAUDE_PLUGIN_DATA}/briefs/` and deleted after 7 days.
+
+## Refusals
+
+Routing refuses a dispatch in two cases. Nothing runs, and the text tells Claude what to do.
+
+When no executor in the chain is available:
+
+```text
+model-routing: no executor is available for <role>. <name>: <reason>; <name>: <reason>. Nothing ran. Tell the user, or call again after the limits reset.
+```
+
+An executor that is not defined in `executors` is listed with the reason `not defined`.
+
+When a command needs a placeholder that the prompt does not provide:
+
+```text
+model-routing: the <name> command needs `<key>`. Add `<key>: <value>` as the first line of the prompt and call again.
+```
+
+## A failed run
+
+If the command exits with a non-zero code, the executor is skipped for 30 minutes. The next call of the role goes to the next executor in the chain. A line tells you:
+
+```text
+model-routing: <name> failed; the next call of this role goes to the next executor for 30 minutes.
+```
+
+The failure is detected from the `model-routing-exit:` line. A foreground run is read by the PostToolUse hook; a background run is read by the SubagentStop hook. See [Dispatch counter](/reference/dispatch-counter). In the refusal text the skip shows as `failed a run, skipped until HH:MM`.
+
+## The band
+
+A `roles` row appears in the band only when `routes` is not empty. Each role has one button:
+
+```text
+roles reviewer: codex-review (limits ok)   advisor: grok-advisor
+```
+
+The label is `<key>: <name> (<note>)`. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. The note is the reason line of the check, or, when a fallback ran, why the earlier executor was skipped. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
+
+## Tell Claude to use the roles
+
+Claude routes only the agents it dispatches. Add this to your `CLAUDE.md`:
+
+```text
+Call `model-routing:reviewer` for reviews and `model-routing:advisor` for second opinions; start the prompt with `base: <branch>` when the reviewer route needs it.
+```

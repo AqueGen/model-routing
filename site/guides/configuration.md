@@ -28,6 +28,8 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 | `exempt` | list of agent type names | `[]` | Agents left out of the above-session notice, the cost line's `above session` part and the bare-dispatch advice and refusal. |
 | `redirect` | object, agent type to agent type | `{}` | Rewrites the agent type of a dispatch to the target, see [Redirect](/guides/routing-modes#redirect). |
 | `fallback` | list of agent types | `[]` | Agents named in opus refusals as alternatives, see [Fallback agents](/guides/routing-modes#fallback-agents). |
+| `executors` | object, name to `{ "agent", "model" }` or `{ "run" }`, each with an optional `check` | `{}` | Where a routed role can run: an agent, or a shell command. See [Role routing](/guides/role-routing). |
+| `routes` | object, agent type to list of executor names | `{}` | Sends dispatches of an agent type to the first available executor in the list; `self` runs the dispatch as written. Role routing is off while this is empty. See [Role routing](/guides/role-routing). |
 
 An `exempt` or `redirect` entry without a colon matches the agent's name after the last colon, so `reviewer` matches `reviewer` and `model-routing:reviewer`. An entry with a colon matches only that exact agent type, so `other-plugin:reviewer` does not match `model-routing:reviewer`. With a non-empty `exempt` the cost line cannot always see an agent's type, so an agent it cannot name is not excluded.
 
@@ -51,7 +53,7 @@ It counts subagents by the model that answered, prices each response at API list
 
 ## The hook notices
 
-After every `Agent` or `Task` dispatch the dispatch counter hook (PostToolUse) can print one of two lines. `aboveSession: "off"` silences the first and `bareDispatch` other than `"warn"` silences the second; `exempt` agents get neither. Both are emitted as JSON carrying the text in `systemMessage` and `additionalContext`.
+After every `Agent` or `Task` dispatch the dispatch counter hook (PostToolUse) can print one of two lines. `aboveSession: "off"` silences the first and `bareDispatch` other than `"warn"` silences the second; `exempt` agents get neither. Both are emitted as JSON carrying the text in `systemMessage` and `additionalContext`. A third line, about a failed role-routing run, is described in [Dispatch counter](/reference/dispatch-counter#failed-role-routing-runs).
 
 ```text
 model-routing: <agent> ran on <model>, above the session model <session model>. This may cost more than planned.
