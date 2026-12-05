@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/AqueGen/model-routing/compare/v0.21.2...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* role routing presets, found-tool offers, retry, long runs ([#88](https://github.com/AqueGen/model-routing/issues/88)) ([5ac8813](https://github.com/AqueGen/model-routing/commit/5ac88130d39a6aaa33b18eee64a50febe9726bbd))
+
 ## [0.21.2](https://github.com/AqueGen/model-routing/compare/v0.21.1...v0.21.2) (2026-12-05)
 
 
