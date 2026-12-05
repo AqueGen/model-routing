@@ -1528,3 +1528,61 @@ test("aboveSession off and exempt silence the notice, bareDispatch off and exemp
     try { assert.equal(r.out === "", silent, JSON.stringify(config)); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
+
+function execRun(prompt, response) {
+  const cfg = freshConfigDir();
+  const data = join(cfg, "plugin-data");
+  const out = run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:cli-runner", prompt }, tool_response: response }));
+  const stateFile = join(data, "routing-state.json");
+  let state = null;
+  try { state = JSON.parse(readFileSync(stateFile, "utf-8")); } catch {}
+  return { cfg, out, state };
+}
+const textResponse = (text) => ({ status: "completed", content: [{ type: "text", text }] });
+const EXEC_PROMPT = "model-routing-executor: codex\nRun this command exactly once.\ncodex exec hi";
+const FAIL_NOTE = "model-routing: codex failed; the next call of this role goes to the next executor for 30 minutes.";
+
+test("a failed executor run is marked for 30 minutes and announced", () => {
+  const before = Date.now();
+  const r = execRun(EXEC_PROMPT, textResponse("boom\nmodel-routing-exit: 1\n"));
+  try {
+    const until = r.state.failed.codex;
+    assert.ok(until >= before + 30 * 60 * 1000 && until <= Date.now() + 30 * 60 * 1000);
+    const o = JSON.parse(r.out);
+    assert.equal(o.systemMessage, FAIL_NOTE);
+    assert.equal(o.hookSpecificOutput.additionalContext, FAIL_NOTE);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("a string response is read too", () => {
+  const r = execRun(EXEC_PROMPT, "out\nmodel-routing-exit: 2");
+  try { assert.ok(r.state.failed.codex > Date.now()); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("exit 0, no exit line, or a non-executor prompt marks nothing and adds no line", () => {
+  for (const [prompt, resp] of [
+    [EXEC_PROMPT, textResponse("ok\nmodel-routing-exit: 0")],
+    [EXEC_PROMPT, textResponse("model-routing-exit: 1\nmore text after")],
+    [EXEC_PROMPT, textResponse("crashed")],
+    ["plain task", textResponse("x\nmodel-routing-exit: 1")],
+  ]) {
+    const r = execRun(prompt, resp);
+    try {
+      assert.equal(r.state, null);
+      assert.equal(r.out, "");
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("a failure mark keeps other state and appends to the existing notice", () => {
+  const cfg = freshConfigDir();
+  const data = join(cfg, "plugin-data");
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, "routing-state.json"), JSON.stringify({ checks: {}, failed: { other: 5 }, chosen: {} }));
+  try {
+    run([], cfg, JSON.stringify({ tool_name: "Agent", tool_input: { subagent_type: "model-routing:cli-runner", prompt: EXEC_PROMPT }, tool_response: textResponse("model-routing-exit: 3") }));
+    const s = JSON.parse(readFileSync(join(data, "routing-state.json"), "utf-8"));
+    assert.equal(s.failed.other, 5);
+    assert.ok(s.failed.codex > Date.now());
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
