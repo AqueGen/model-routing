@@ -369,8 +369,11 @@ export function register(on) {
               const chain = config.routes[k]
               const c = chosen[k]
               const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
-              const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
-              const btn = toggle(`role:${k}`, `${k}: ${name}${note}`, name === chain[0], (cfg) => {
+              const short = k.slice(k.lastIndexOf(':') + 1)
+              const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short
+              const raw = name !== chain[0] && typeof c?.note === 'string' ? c.note : ''
+              const note = raw ? ` (${raw.length > 40 ? `${raw.slice(0, 39)}…` : raw})` : ''
+              const btn = toggle(`role:${k}`, `${label}: ${name}${note}`, name === chain[0], (cfg) => {
                 const cur = cfg.routes[k]
                 return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
               })
