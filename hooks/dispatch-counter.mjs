@@ -592,9 +592,11 @@ try {
   try {
     const res = event.tool_response;
     const body = typeof res === "string" ? res
+      : typeof res?.handbackReport?.text === "string" ? res.handbackReport.text
       : Array.isArray(res?.content) ? res.content.map((c) => c?.text ?? "").join("\n")
       : typeof res?.content === "string" ? res.content : "";
-    failedNote = await markFailedRun(dir, input.prompt, body);
+    const routed = typeof res?.prompt === "string" ? res.prompt : input.prompt;
+    failedNote = await markFailedRun(dir, routed, body);
   } catch {}
   const text = [
     aboveSessionNotice({ agent, ran: effectiveModel(entry), session, config }),

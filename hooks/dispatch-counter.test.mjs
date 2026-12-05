@@ -1616,3 +1616,40 @@ test("SubagentStop marks nothing for exit 0 or another agent type", () => {
     try { assert.equal(r.state, null); assert.equal(r.out, ""); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
   }
 });
+
+const ROUTED = (code) => `model-routing-executor: failer\nRun this command exactly once and report its output, ending with a last line \`model-routing-exit: <code>\`:\necho boom; exit ${code}`;
+const handbackResponse = (code) => ({ status: "completed", prompt: ROUTED(code), agentId: "adf4d14c670e49461", agentType: "model-routing:cli-runner", handback: "send", handbackReport: { text: `Exit code ${code}\nboom\nmodel-routing-exit: ${code}`, toolUseId: "toolu_01Rxq9jAnTYpYgWvAtbwNqnj" } });
+
+test("PostToolUse reads the routed prompt and the handback report", () => {
+  for (const [code, marked] of [[3, true], [0, false]]) {
+    const r = execRun("List files.", handbackResponse(code));
+    try {
+      if (marked) assert.ok(r.state.failed.failer > Date.now());
+      else { assert.equal(r.state, null); assert.equal(r.out, ""); }
+    } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+function handbackStop(withHandback) {
+  const cfg = freshConfigDir();
+  const tp = join(cfg, "agent-2.jsonl");
+  const lines = [{ type: "user", message: { role: "user", content: ROUTED(3) } }];
+  if (withHandback) lines.push({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_01Rxq9jAnTYpYgWvAtbwNqnj", name: "SubagentHandback", input: { message: "Exit code 3\nboom\nmodel-routing-exit: 3" } }] } });
+  lines.push({ type: "assistant", message: { content: [{ type: "text", text: "Done." }] } });
+  writeFileSync(tp, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  execFileSync(process.execPath, [join(dirname(SCRIPT), "subagent-stop.mjs")], {
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(cfg, "plugin-data") },
+    input: JSON.stringify({ hook_event_name: "SubagentStop", agent_type: "model-routing:cli-runner", agent_transcript_path: tp, last_assistant_message: "Done." }),
+    encoding: "utf-8",
+  });
+  let state = null;
+  try { state = JSON.parse(readFileSync(join(cfg, "plugin-data", "routing-state.json"), "utf-8")); } catch {}
+  return { cfg, state };
+}
+
+test("SubagentStop reads the SubagentHandback message, else last_assistant_message", () => {
+  const a = handbackStop(true);
+  try { assert.ok(a.state.failed.failer > Date.now()); } finally { rmSync(a.cfg, { recursive: true, force: true }); }
+  const b = handbackStop(false);
+  try { assert.equal(b.state, null); } finally { rmSync(b.cfg, { recursive: true, force: true }); }
+});
