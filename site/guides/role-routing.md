@@ -122,7 +122,9 @@ The failure is detected from the `model-routing-exit:` line. A foreground run is
 
 ## The band
 
-A `roles` row appears in the band only when `routes` is not empty. Each role has one button:
+A `roles` row appears in the band only when a route names an executor besides `self`. Each such role has one button; a route that holds only `self` gets none.
+
+To keep Claude Code as the default and switch to your own executor by hand, put `self` first, for example `"model-routing:reviewer": ["self", "codex-review"]`. A press makes `codex-review` first; the next press brings `self` back.
 
 ```text
 roles reviewer: self (codex-review BLOCKED: week)   advisor: grok-advisor
