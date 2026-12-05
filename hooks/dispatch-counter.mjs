@@ -70,6 +70,8 @@ const AGENT_PINS = {
   "model-routing:implementer": "sonnet",
   "model-routing:reviewer": "opus",
   "model-routing:task-reviewer": "sonnet",
+  "model-routing:advisor": "sonnet",
+  "model-routing:cli-runner": "haiku",
 };
 // Hand-curated from other plugins' frontmatter: nothing here can assert they stay in sync.
 const FOREIGN_AGENT_PINS = {

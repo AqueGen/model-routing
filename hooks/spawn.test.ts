@@ -10,7 +10,10 @@ async function spawn($: any, on: any, input: any, files: Record<string, string>,
   on('fs.list', async (_$: any, e: any) => ({ value: list ? list(e.path.split(String.fromCharCode(92)).join('/')) : [] }) as any)
   on('fs.exists', async (_$: any, e: any) => ({ value: e.path.split(String.fromCharCode(92)).join('/') in files || e.path.split(String.fromCharCode(92)).join('/').endsWith('/agents') }) as any)
   on('fs.read', async (_$: any, e: any) => ({ value: files[e.path.split(String.fromCharCode(92)).join('/')] }) as any)
-  on('fs.write', async (_$: any, e: any) => { files[e.path.split(String.fromCharCode(92)).join('/')] = e.text; return { value: undefined } as any })
+  on('fs.write', async (_$: any, e: any) => { files[e.path.split(String.fromCharCode(92)).join('/')] = e.text; return { value: { isSet: true } } as any })
+  on('fs.stat', async () => ({ value: { kind: 'file', size: 0, mtimeMs: 0, isLink: false, version: 1 } }) as any)
+  on('session.cwd', async () => ({ value: 'C:/work' }) as any)
+  on('clock.sleep', async () => ({ value: undefined }) as any)
   on('agent.offer', async () => ({ isOffered: true }) as any)
   const { offers, ...rest } = input
   const type = rest.subagentType ?? 'general-purpose'
@@ -204,4 +207,77 @@ test('bareDispatch warn lets the default apply', async ($, on) => {
 test('fallback agents are named in an opus refusal', async ($, on) => {
   const r = await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: '{"mode":"balanced","fallback":["a:alt"]}' })
   expect(r.deny).toMatch(/hand it to: a:alt/i)
+})
+
+const routed = (extra: string): Record<string, string> => ({ [`${DATA}/config.json`]: `{${extra}}` })
+const codex = '"codex":{"run":"codex review --base {base} --cwd {cwd} --prompt-file {brief}","check":"limits"}'
+const checkRun = (code: number, out: string) => (on: any) => on('process.run', async () => ({ value: { exitCode: code, stdout: out, stderr: '' } }) as any)
+
+test('executors without routes leave the spawn alone', async ($, on) => {
+  await spawn($, on, { subagentType: 'model-routing:reviewer' }, routed('"executors":{"opus":{"agent":"model-routing:scout"}}'))
+  expect(last.subagentType).toBe('model-routing:reviewer')
+})
+
+test('an agent executor swaps type and model and is not routed again', async ($, on) => {
+  const files = routed('"executors":{"opus":{"agent":"model-routing:reviewer","model":"opus"}},"routes":{"reviewer":["opus"]}')
+  await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
+  expect(last.subagentType).toBe('model-routing:reviewer')
+  expect(last.model).toBe('opus')
+})
+
+test('an agent executor target is not routed a second time', async ($, on) => {
+  const files = routed('"executors":{"s":{"agent":"model-routing:scout"}},"routes":{"reviewer":["s"],"scout":["s2"]}')
+  await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
+  expect(last.subagentType).toBe('model-routing:scout')
+})
+
+test('a failing check falls to self and the state says why', async ($, on) => {
+  checkRun(1, '5h 95%\nmore')(on)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex","self"]}`)
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('model-routing:reviewer')
+  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'self', note: 'codex 5h 95%' })
+})
+
+test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, on) => {
+  checkRun(0, '5h 10%')(on)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nreview it' }, files)
+  expect(last.subagentType).toBe('model-routing:cli-runner')
+  expect(last.model).toBe('haiku')
+  expect(last.prompt).toContain("--base 'main'")
+  expect(last.prompt).toContain("--cwd 'C:/work'")
+  expect(last.prompt.startsWith('model-routing-executor: codex\n')).toBe(true)
+  expect(files[`${DATA}/briefs/tu1.md`]).toBe('review it')
+  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'codex', note: '5h 10%' })
+})
+
+test('the haiku cli-runner passes every mode', async ($, on) => {
+  checkRun(0, '')(on)
+  const files = routed(`"mode":"strict","executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nx' }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('model-routing:cli-runner')
+})
+
+test('a missing placeholder refuses and names the key', async ($, on) => {
+  checkRun(0, '')(on)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'review it' }, files)
+  expect(r.deny).toBe('model-routing: the codex command needs `base`. Add `base: <value>` as the first line of the prompt and call again.')
+})
+
+test('no available executor refuses with every reason', async ($, on) => {
+  checkRun(1, '5h 95%')(on)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nx' }, files)
+  expect(r.deny).toContain('codex: 5h 95%')
+  expect(r.deny).toMatch(/Nothing ran\. Tell the user, or call again after the limits reset\.$/)
+})
+
+test('isOn false turns routing off', async ($, on) => {
+  const files = routed(`"isOn":false,"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
+  expect(last.subagentType).toBe('model-routing:reviewer')
 })

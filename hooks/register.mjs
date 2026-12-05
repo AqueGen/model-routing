@@ -3,6 +3,9 @@ import { parseAgentPin } from './lib/agent-pin.mjs'
 import { USER_SOURCES, defaultModelFor } from './lib/spawn-default.mjs'
 import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
+import { fillRun, pickExecutor, routeFor, splitHeader } from './lib/routes.mjs'
+import { availability, readState, updateState } from './lib/route-state.mjs'
+import { checkExecutor } from './lib/run-check.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
@@ -99,6 +102,76 @@ async function logSpawn($, entry) {
   await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts, agent: entry.agent }))
 }
 
+const WEEK_MS = 7 * 24 * 3600 * 1000
+
+function stateFs($) {
+  return {
+    exists: (p) => $.fs.exists(p),
+    stat: (p) => $.fs.stat(p),
+    read: (p) => $.fs.read(p),
+    write: (p, t, o) => (o ? $.fs.write(p, t, o) : $.fs.write(p, t)),
+  }
+}
+
+async function routeSpawn($, e, config) {
+  const role = Object.keys(config.routes).find((k) => routeFor({ [k]: [] }, e.subagentType))
+  if (role === undefined) return null
+  const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+  if (!dir) return null
+  const fs = stateFs($)
+  const file = `${dir}/routing-state.json`
+  const sleep = (ms) => $.clock.sleep(ms)
+  const state = await readState(fs, file)
+  const reasons = {}
+  const available = async (name) => {
+    const ex = config.executors[name]
+    let a = availability(state, name, Date.now())
+    if (!a && !ex.check) a = { ok: true, reason: '' }
+    a ??= await checkExecutor(name, ex.check, {
+      run: (argv, o) => $.process.run(argv, o),
+      now: Date.now(),
+      fs,
+      file,
+      sleep,
+      timeoutMs: 60000,
+    })
+    reasons[name] = a.reason
+    return a
+  }
+  const picked = await pickExecutor({ chain: config.routes[role], executors: config.executors, available })
+  if (picked.name === null) {
+    const list = picked.skipped.map((s) => `${s.name}: ${s.reason}`).join('; ')
+    return { deny: `model-routing: no executor is available for ${role}. ${list}. Nothing ran. Tell the user, or call again after the limits reset.` }
+  }
+  const first = picked.skipped[0]
+  const note = first ? `${first.name} ${first.reason}` : (reasons[picked.name] ?? '')
+  await updateState(fs, file, (s) => ({ ...s, chosen: { ...s.chosen, [role]: { name: picked.name, note } } }), sleep)
+  const ex = picked.executor
+  if (ex === 'self') return { event: e }
+  if (ex.agent) return { event: { ...e, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) } }
+  const id = String(e.tool_use_id ?? Date.now()).replace(/[^A-Za-z0-9_-]/g, '_')
+  const briefFile = `${dir}/briefs/${id}.md`
+  const { values, body } = splitHeader(e.prompt ?? '')
+  const filled = fillRun(ex.run, { ...values, brief: briefFile, cwd: await $.session.cwd() })
+  if (filled.missing) {
+    return { deny: `model-routing: the ${picked.name} command needs \`${filled.missing}\`. Add \`${filled.missing}: <value>\` as the first line of the prompt and call again.` }
+  }
+  await $.fs.write(briefFile, body)
+  const prompt = [
+    `model-routing-executor: ${picked.name}`,
+    'Run this command exactly once in the shell, wait for it to finish, then reply with its full output unchanged and a last line `model-routing-exit: <code>`:',
+    filled.command,
+  ].join('\n')
+  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt } }
+}
+
+async function cleanBriefs($, dir) {
+  const old = Date.now() - WEEK_MS
+  for (const f of await $.fs.list(`${dir}/briefs`)) {
+    if (f.kind === 'file' && f.mtimeMs < old) await $.fs.remove(`${dir}/briefs/${f.name}`)
+  }
+}
+
 export function register(on) {
   on('agent.offer', async ($, e, next) => {
     if (!sources.has(e.agent)) sources.set(e.agent, new Set())
@@ -115,6 +188,15 @@ export function register(on) {
       config = await readConfig($)
       const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
       if (target) e = input = { ...e, subagentType: target }
+      if (config.isOn && Object.keys(config.routes).length) {
+        try {
+          const r = await routeSpawn($, e, config)
+          if (r?.deny) return { deny: r.deny }
+          if (r?.event) e = input = r.event
+        } catch (err) {
+          try { $.ui.log(`model-routing: routing skipped: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
+        }
+      }
       const seen = sources.get(e.subagentType)
       const source = seen?.size === 1 ? [...seen][0] : undefined
       let pins = {}
@@ -202,6 +284,7 @@ export function register(on) {
           $.ui.log(`model-routing: ${what}.${link} Routing modes are set with the band buttons.`)
         }
       }
+      if (dataDir) { try { await cleanBriefs($, dataDir) } catch {} }
     } catch (err) {
       try { $.ui.log(`model-routing migration failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
     }
