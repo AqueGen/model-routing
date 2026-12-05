@@ -390,8 +390,8 @@ export function register(on) {
         }
       } catch {}
       const clip = (s) => (s.length > 40 ? `${s.slice(0, 39)}…` : s)
-      const retry = (name) => Button({
-        key: `retry:${name}`,
+      const retry = (name, key) => Button({
+        key,
         label: `retry ${name}`,
         variant: 'secondary',
         dimColor: true,
@@ -410,51 +410,51 @@ export function register(on) {
       })
       try {
         const now = Date.now()
-        roles = Box({
-          children: [
-            dim('roles '),
-            ...keys.flatMap((k, i) => {
-              const chain = config.routes[k]
-              const c = state.chosen[k]
-              const first = chain[0]
-              const live = first === 'self' ? null : availability(state, first, now)
-              const blocked = live && !live.ok
-              const fallback = () => {
-                for (const n of chain.slice(1)) {
-                  if (n === 'self') return n
-                  const ex = resolveExecutor(config.executors[n])
-                  if (!ex) continue
-                  const a = availability(state, n, now)
-                  if (a && !a.ok) continue
-                  return !a && ex.check ? `${n}?` : n
-                }
-                return 'none'
-              }
-              const chosen = typeof c?.name === 'string' && c.name ? c.name : first
-              const name = blocked ? fallback() : chosen
-              const short = k.slice(k.lastIndexOf(':') + 1)
-              const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short
-              const raw = blocked ? `${first} ${live.reason}` : name !== first && typeof c?.note === 'string' ? c.note : ''
-              const note = raw ? ` (${clip(raw)})` : ''
-              const btn = toggle(`role:${k}`, `${label}: ${name}${note}`, name === first, (cfg) => {
-                const cur = cfg.routes[k]
-                return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
-              })
-              return [...(i ? [dim('  ')] : []), btn, ...(blocked ? [dim(' '), retry(first)] : [])]
-            }),
-            ...(offers.length
-              ? [
-                  dim(keys.length ? '   add ' : 'add '),
-                  ...offers.flatMap((n, i) => [
-                    ...(i ? [dim(' ')] : []),
-                    toggle(`add:${n}`, `+ ${n}`, false, (cfg) => addPreset(cfg, n)),
-                  ]),
-                  dim(' '),
-                  toggle('add:hide', '×', false, (cfg) => ({ ...cfg, discover: false })),
-                ]
-              : []),
-          ],
+        const shown = (n) => (n === 'self' ? 'claude' : n)
+        const skipOf = (n) => {
+          if (n === 'self') return null
+          if (!config.executors[n]) return 'not defined'
+          const a = availability(state, n, now)
+          return a && !a.ok ? a.reason : null
+        }
+        const unchecked = (n) => n !== 'self' && !availability(state, n, now) && !!resolveExecutor(config.executors[n])?.check
+        const width = Math.max(...keys.map((k) => k.slice(k.lastIndexOf(':') + 1).length))
+        const rows = keys.map((k) => {
+          const chain = config.routes[k]
+          const short = k.slice(k.lastIndexOf(':') + 1)
+          const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short.padEnd(width)
+          const runs = chain.findIndex((n) => !skipOf(n))
+          return Box({
+            children: [
+              dim(`${label}  `),
+              ...chain.flatMap((n, i) => {
+                const skip = skipOf(n)
+                const mark = skip ? ` (${clip(skip)})` : unchecked(n) ? '?' : ''
+                const btn = toggle(`pick:${k}:${i}`, `${i + 1} ${shown(n)}${mark}`, i === runs, (cfg) => {
+                  const cur = cfg.routes[k]
+                  const at = cur?.indexOf(n) ?? -1
+                  return at > 0 ? { ...cfg, routes: { ...cfg.routes, [k]: [n, ...cur.slice(0, at), ...cur.slice(at + 1)] } } : null
+                })
+                const again = skip && skip !== 'not defined' ? [dim(' '), retry(n, `retry:${k}:${i}`)] : []
+                return [...(i ? [dim(' ')] : []), btn, ...again]
+              }),
+            ],
+          })
         })
+        const add = offers.length
+          ? Box({
+              children: [
+                dim('add  '),
+                ...offers.flatMap((n, i) => [
+                  ...(i ? [dim(' ')] : []),
+                  toggle(`add:${n}`, `+ ${n}`, false, (cfg) => addPreset(cfg, n)),
+                ]),
+                dim(' '),
+                toggle('add:hide', '×', false, (cfg) => ({ ...cfg, discover: false })),
+              ],
+            })
+          : null
+        roles = Box({ flexDirection: 'column', children: [...rows, ...(add ? [add] : [])] })
       } catch {
         roles = null
       }
