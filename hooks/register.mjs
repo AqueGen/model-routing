@@ -342,10 +342,32 @@ export function register(on) {
         toggle('auto', 'auto', config.autoSwitch, (c) => ({ ...c, autoSwitch: !c.autoSwitch, mode: c.manualMode })),
       ],
     })
+    const keys = Object.keys(config.routes)
+    let roles = null
+    if (keys.length) {
+      let chosen = {}
+      try {
+        const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+        if (dir) chosen = (await readState(stateFs($), `${dir}/routing-state.json`)).chosen
+      } catch {}
+      roles = Box({
+        children: [
+          dim('roles '),
+          ...keys.flatMap((k, i) => {
+            const chain = config.routes[k]
+            const c = chosen[k]
+            const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
+            const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
+            const btn = toggle(k, `${k}: ${name}${note}`, name === chain[0], (cfg) => ({ ...cfg, routes: { ...cfg.routes, [k]: [...chain.slice(1), chain[0]] } }))
+            return i ? [dim('  '), btn] : [btn]
+          }),
+        ],
+      })
+    }
     const theirs = await next(e)
     return Box({
       flexDirection: 'column',
-      children: [controls, ...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
+      children: [controls, ...(roles ? [roles] : []),...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
     })
   })
 }
