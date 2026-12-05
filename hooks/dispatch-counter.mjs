@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { isExempt, defaultConfig, parseConfig } from "./lib/config-core.mjs";
 import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir } from "./lib/config.mjs";
-import { updateState } from "./lib/route-state.mjs";
+import { markFailedRun } from "./lib/mark-failed.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
@@ -590,28 +590,11 @@ try {
   }
   let failedNote = null;
   try {
-    const name = String(input.prompt ?? "").match(/^model-routing-executor: (\S+)/)?.[1];
     const res = event.tool_response;
     const body = typeof res === "string" ? res
       : Array.isArray(res?.content) ? res.content.map((c) => c?.text ?? "").join("\n")
       : typeof res?.content === "string" ? res.content : "";
-    const code = body.split("\n").map((l) => l.trim()).filter(Boolean).pop()?.match(/^model-routing-exit: (\d+)$/)?.[1];
-    if (name && code && Number(code) !== 0) {
-      failedNote = `model-routing: ${name} failed; the next call of this role goes to the next executor for 30 minutes.`;
-      // The version is mtimeMs:size; the write is check-then-write, which is enough for a 30-minute skip marker.
-      const fs = {
-        exists: async (p) => existsSync(p),
-        stat: async (p) => { const s = statSync(p); return { version: `${s.mtimeMs}:${s.size}` }; },
-        read: async (p) => readFileSync(p, "utf-8"),
-        write: async (p, t, { ifVersion }) => {
-          const now = existsSync(p) ? statSync(p) : null;
-          if ((now ? `${now.mtimeMs}:${now.size}` : 0) !== ifVersion) return { isSet: false };
-          writeFileSync(p, t);
-          return { isSet: true };
-        },
-      };
-      await updateState(fs, join(dir, "routing-state.json"), (s) => ({ ...s, failed: { ...s.failed, [name]: Date.now() + 30 * 60 * 1000 } }));
-    }
+    failedNote = await markFailedRun(dir, input.prompt, body);
   } catch {}
   const text = [
     aboveSessionNotice({ agent, ran: effectiveModel(entry), session, config }),

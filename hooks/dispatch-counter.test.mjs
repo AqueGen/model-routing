@@ -1586,3 +1586,33 @@ test("a failure mark keeps other state and appends to the existing notice", () =
     assert.ok(s.failed.codex > Date.now());
   } finally { rmSync(cfg, { recursive: true, force: true }); }
 });
+
+function stopRun(agentType, prompt, last) {
+  const cfg = freshConfigDir();
+  const tp = join(cfg, "agent-1.jsonl");
+  writeFileSync(tp, JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n" + JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: last }] } }) + "\n");
+  const script = join(dirname(SCRIPT), "subagent-stop.mjs");
+  const out = execFileSync(process.execPath, [script], {
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(cfg, "plugin-data") },
+    input: JSON.stringify({ hook_event_name: "SubagentStop", agent_type: agentType, agent_transcript_path: tp, last_assistant_message: last }),
+    encoding: "utf-8",
+  });
+  let state = null;
+  try { state = JSON.parse(readFileSync(join(cfg, "plugin-data", "routing-state.json"), "utf-8")); } catch {}
+  return { cfg, out, state };
+}
+
+test("SubagentStop marks a failed background cli-runner run", () => {
+  const r = stopRun("model-routing:cli-runner", EXEC_PROMPT, "boom\nmodel-routing-exit: 1");
+  try {
+    assert.ok(r.state.failed.codex > Date.now());
+    assert.equal(JSON.parse(r.out).systemMessage, FAIL_NOTE);
+  } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+});
+
+test("SubagentStop marks nothing for exit 0 or another agent type", () => {
+  for (const [type, last] of [["model-routing:cli-runner", "ok\nmodel-routing-exit: 0"], ["model-routing:scout", "x\nmodel-routing-exit: 1"]]) {
+    const r = stopRun(type, EXEC_PROMPT, last);
+    try { assert.equal(r.state, null); assert.equal(r.out, ""); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
