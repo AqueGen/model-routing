@@ -8,7 +8,7 @@ It is an option for people who run other tools next to Claude. If you do not, sk
 
 You define executors and routes in [`config.json`](/guides/configuration):
 
-- An **executor** is a name with either an agent (`{ "agent": ..., "model": ... }`) or a shell command (`{ "run": ... }`). Both take an optional `check`.
+- An **executor** is a name with either an agent (`{ "agent": ..., "model": ... }`) or a shell command (`{ "run": ... }`). Both take an optional `check`. An executor or a route that is not valid is dropped when the file is read, and an executor name in a chain that is no longer defined shows up as `not defined` in the refusal.
 - A **route** is an agent type with an ordered list of executor names. The first executor that is available wins. The name `self` means: run the dispatch as written, with no change.
 
 A route key matches the dispatched agent the same way `redirect` does. A key without a colon matches the agent's name after the last colon, so `reviewer` matches `model-routing:reviewer`. A key with a colon matches only that exact agent type.
@@ -23,7 +23,7 @@ Routing is off when `routes` is empty or `isOn` is `false`.
 {
   "executors": {
     "codex-review": {
-      "run": "codex review --base {base}",
+      "run": "codex review --base {base} \"$(cat {brief})\"",
       "check": "my-codex-limits-check"
     },
     "grok-advisor": {
@@ -38,9 +38,9 @@ Routing is off when `routes` is empty or `isOn` is `false`.
 }
 ```
 
-- `codex-review` is a command executor. Replace `my-codex-limits-check` with a command of your own that exits 0 while Codex has room left.
+- `codex-review` is a command executor. `codex review` takes its instructions as an argument, so the command reads them from the brief file. Replace `my-codex-limits-check` with a command of your own that exits 0 while Codex has room left.
 - `grok-advisor` runs Grok as a read-only advisor: it may only read files, and the flags turn off memory and prompts for permission. It sends the prompt and the files it reads to xAI. Use it only for work you are willing to send there.
-- `opus-advisor` is an agent executor. The advisor runs as before, but on opus. `model` is optional; without it the agent runs on its own model.
+- `opus-advisor` is an agent executor. The advisor runs as before, but on opus. When an executor changes the agent type, the `model` the caller passed is dropped. The executor's `model` applies, or the agent's own pin when the executor has none.
 
 With this file a review goes to Codex while Codex is available, and runs as a normal `reviewer` when it is not. An advisor call goes to Grok first, then to the advisor agent on opus.
 
@@ -52,7 +52,7 @@ An executor with a `check` is available only while the check passes. The check r
 - The first line the check prints is the reason or note. It shows in the band and in the refusal text.
 - The result is cached for 5 minutes in `${CLAUDE_PLUGIN_DATA}/routing-state.json`, so a check does not run on every dispatch.
 
-An executor without a `check` is always available. Bash must be on your PATH; on Windows that means Git Bash.
+An executor without a `check` is available unless it failed a run in the last 30 minutes. Checks and command executors need a `bash` on your PATH, for example Git Bash on Windows.
 
 ## Command executors
 
@@ -108,10 +108,10 @@ The failure is detected from the `model-routing-exit:` line. A foreground run is
 A `roles` row appears in the band only when `routes` is not empty. Each role has one button:
 
 ```text
-roles reviewer: codex-review (limits ok)   advisor: grok-advisor
+roles model-routing:reviewer: codex-review (limits ok)   model-routing:advisor: grok-advisor
 ```
 
-The label is `<key>: <name> (<note>)`. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. The note is the reason line of the check, or, when a fallback ran, why the earlier executor was skipped. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
+The label is `<key>: <name> (<note>)`, where `<key>` is the route key exactly as written in `routes`. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. The note is the reason line of the check, or, when a fallback ran, why the earlier executor was skipped. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
 
 ## Tell Claude to use the roles
 

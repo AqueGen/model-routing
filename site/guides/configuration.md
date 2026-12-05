@@ -18,7 +18,7 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |
-| `isOn` | `true` or `false` | `true` | The power switch. `false` turns every mode check and the bare-dispatch refusal off. The band `on` / `off` button sets it. |
+| `isOn` | `true` or `false` | `true` | The power switch. `false` turns every mode check, the bare-dispatch refusal and role routing off. The band `on` / `off` button sets it. |
 | `mode` | `"economy"`, `"balanced"`, `"strict"` or `"quality"` | `"quality"` | The active [routing mode](/guides/routing-modes). The band mode buttons set it. |
 | `manualMode` | same as `mode` | the value of `mode` | The mode you picked yourself; `autoSwitch` never goes below it. |
 | `autoSwitch` | `true` or `false` | `false` | Tightens the mode to `economy` from 80% and `strict` from 90% of the weekly limit, see [Auto-switch](/guides/routing-modes#auto-switch). The band `auto` button sets it. |
@@ -70,6 +70,8 @@ This one appears when the dispatch had no `model`, the automatic default would h
 ## Data
 
 The dispatch log is `dispatches.jsonl` in `${CLAUDE_PLUGIN_DATA}`, which is `~/.claude/plugins/data/<id>/` (`<id>` is the plugin identifier with every character other than a letter, digit, `_` or `-` replaced by `-`). It is kept across plugin updates, pruned to 30 days, and Claude Code deletes the directory when you uninstall the plugin from its last install place (`claude plugin uninstall --keep-data` keeps it). Delete it, and `dispatches-legacy.jsonl` if present, any time to reset the stats.
+
+`routing-state.json` (check results, failed runs and the executor last used per role) and the `briefs/` directory (prompt files for [role routing](/guides/role-routing), deleted after 7 days) live there too.
 
 `config.json` lives in the same directory and is deleted with it when you uninstall the plugin.
 

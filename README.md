@@ -45,6 +45,8 @@ More options and requirements: [install guide](https://aquegen.github.io/model-r
 | `implementer` | sonnet | medium | Implement one well-defined task from an approved plan. `model=opus` only for security, money, data migrations or concurrency, or a retry. |
 | `reviewer` | opus | high | Review a diff for correctness bugs, ranked by severity. |
 | `task-reviewer` | sonnet | high | Per-task reviews and scoped re-reviews inside a plan loop. |
+| `advisor` | sonnet | medium | Gives an opinion on a brief: a design question, a trade-off, a second look at a plan. Read-only. |
+| `cli-runner` | haiku | low | Runs one shell command for a [role routing](https://aquegen.github.io/model-routing/guides/role-routing) executor and returns its output with the exit code. Not for direct dispatch. |
 
 ## Documentation
 
