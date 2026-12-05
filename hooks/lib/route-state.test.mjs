@@ -47,11 +47,24 @@ test('failed mark wins over a passing cached check', () => {
 test('two racing updates both land', async () => {
   const fs = fakeFs()
   const ok = await Promise.all([
-    updateState(fs, F, (s) => ({ ...s, failed: { ...s.failed, a: 1 } })),
-    updateState(fs, F, (s) => ({ ...s, chosen: { ...s.chosen, r: { name: 'b', note: '' } } })),
+    updateState(fs, F, (s) => ({ ...s, failed: { ...s.failed, a: 1 } }), async () => {}),
+    updateState(fs, F, (s) => ({ ...s, chosen: { ...s.chosen, r: { name: 'b', note: '' } } }), async () => {}),
   ])
   assert.deepEqual(ok, [true, true])
   const s = await readState(fs, F)
   assert.equal(s.failed.a, 1)
   assert.equal(s.chosen.r.name, 'b')
+})
+
+test('five lost races return false', async () => {
+  const fs = fakeFs({ [F]: '{}' })
+  fs.write = async () => ({ isSet: false })
+  assert.equal(await updateState(fs, F, (s) => ({ ...s }), async () => {}), false)
+})
+
+test('null or non-object sections become empty objects', async () => {
+  const fs = fakeFs({ [F]: '{"failed": null, "checks": 3}' })
+  const s = await readState(fs, F)
+  assert.deepEqual(s, empty)
+  assert.equal(availability(s, 'x', 1), null)
 })

@@ -6,7 +6,8 @@ function parseState(text) {
   try {
     const raw = JSON.parse(text.replace(/^﻿/, ''))
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyState()
-    return { ...emptyState(), ...raw }
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+    return { checks: obj(raw.checks), failed: obj(raw.failed), chosen: obj(raw.chosen) }
   } catch {
     return emptyState()
   }
@@ -20,9 +21,9 @@ export async function readState(fs, file) {
   }
 }
 
-export async function updateState(fs, file, change) {
+export async function updateState(fs, file, change, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
   for (let tries = 0; tries < 5; tries++) {
-    if (tries) await new Promise((r) => setTimeout(r, 20 * tries))
+    if (tries) await sleep(20 * tries)
     try {
       const present = await fs.exists(file)
       const version = present ? (await fs.stat(file)).version : 0
