@@ -44,6 +44,7 @@ export default withMermaid({
         items: [
           { text: 'Recommended settings', link: '/guides/recommended-settings' },
           { text: 'Routing modes', link: '/guides/routing-modes' },
+          { text: 'Role routing', link: '/guides/role-routing' },
           { text: 'Overriding pins', link: '/guides/overriding-pins' },
           { text: 'Configuration', link: '/guides/configuration' },
           { text: 'Staying up to date', link: '/guides/staying-up-to-date' },

@@ -234,3 +234,63 @@ test('showStats false hides the limits, aboveSession off hides the above-session
   expect(text).not.toMatch(/above session|week|5h/)
   await ui.unmount()
 })
+
+const ROUTES = '{"routes":{"reviewer":["codex","self"],"advisor":["grok"]},"mine":1}'
+const STATE_FILE = 'C:/data/routing-state.json'
+
+test('no routes leaves the band without a roles row', async ($, on) => {
+  dataFs($, on, {})
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /roles/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('routes add a roles row with one button per role, the chosen executor and its note', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
+  dataFs($, on, files)
+  let ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /^roles/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: 'reviewer: codex' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: 'advisor: grok' })).toBeDefined()
+  await ui.unmount()
+
+  files[STATE_FILE] = '{"chosen":{"reviewer":{"name":"self","note":"codex 92%"},"advisor":7}}'
+  ui = await mount($)
+  const fell = await ui.find({ type: 'Button', text: 'reviewer: self (codex 92%)' })
+  expect(fell).toBeDefined()
+  expect((fell as any).props?.dimColor ?? (fell as any).dimColor).toBe(true)
+  expect(await ui.find({ type: 'Button', text: 'advisor: grok' })).toBeDefined()
+  await ui.unmount()
+
+  files[STATE_FILE] = '{"chosen":{"reviewer":{"name":"codex","note":"5h 40%"}}}'
+  ui = await mount($)
+  const ok = await ui.find({ type: 'Button', text: 'reviewer: codex (5h 40%)' })
+  expect(ok).toBeDefined()
+  expect((ok as any).props?.dimColor ?? (ok as any).dimColor).toBe(false)
+  await ui.unmount()
+})
+
+test('pressing a role rotates its chain and keeps the other config keys', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: ROUTES, [STATE_FILE]: '{"chosen":{}}' }
+  dataFs($, on, files)
+  const ui = await mount($)
+  await ui.press({ key: 'role:reviewer' })
+  const saved = JSON.parse(files[CONFIG_FILE])
+  expect(saved.routes).toEqual({ reviewer: ['self', 'codex'], advisor: ['grok'] })
+  expect(saved.mine).toBe(1)
+  expect(files[STATE_FILE]).toBe('{"chosen":{}}')
+  await ui.unmount()
+})
+
+test('a role press rotates the chain the file holds now, not the one rendered', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
+  dataFs($, on, files)
+  const ui = await mount($)
+  files[CONFIG_FILE] = '{"routes":{"reviewer":["a","b","c"]},"mine":2}'
+  await ui.press({ key: 'role:reviewer' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ reviewer: ['b', 'c', 'a'] })
+  files[CONFIG_FILE] = '{"routes":{"advisor":["grok"]}}'
+  await ui.press({ key: 'role:reviewer' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ advisor: ['grok'] })
+  await ui.unmount()
+})

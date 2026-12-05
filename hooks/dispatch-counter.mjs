@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { isExempt, defaultConfig, parseConfig } from "./lib/config-core.mjs";
 import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir } from "./lib/config.mjs";
+import { markFailedRun } from "./lib/mark-failed.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
@@ -70,6 +71,8 @@ const AGENT_PINS = {
   "model-routing:implementer": "sonnet",
   "model-routing:reviewer": "opus",
   "model-routing:task-reviewer": "sonnet",
+  "model-routing:advisor": "sonnet",
+  "model-routing:cli-runner": "haiku",
 };
 // Hand-curated from other plugins' frontmatter: nothing here can assert they stay in sync.
 const FOREIGN_AGENT_PINS = {
@@ -585,9 +588,21 @@ try {
       if (bare) advice = bareDispatchText({ ...bare, inherited: ran });
     }
   }
+  let failedNote = null;
+  try {
+    const res = event.tool_response;
+    if (res?.agentType !== "model-routing:cli-runner") throw 0;
+    const body = typeof res === "string" ? res
+      : typeof res?.handbackReport?.text === "string" ? res.handbackReport.text
+      : Array.isArray(res?.content) ? res.content.map((c) => c?.text ?? "").join("\n")
+      : typeof res?.content === "string" ? res.content : "";
+    const routed = typeof res.prompt === "string" ? res.prompt : input.prompt;
+    failedNote = await markFailedRun(dir, routed, body);
+  } catch {}
   const text = [
     aboveSessionNotice({ agent, ran: effectiveModel(entry), session, config }),
     advice,
+    failedNote,
   ].filter(Boolean).join(" ");
   if (text) {
     process.stdout.write(JSON.stringify({

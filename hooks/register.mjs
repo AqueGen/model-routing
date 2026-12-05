@@ -3,6 +3,9 @@ import { parseAgentPin } from './lib/agent-pin.mjs'
 import { USER_SOURCES, defaultModelFor } from './lib/spawn-default.mjs'
 import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
+import { fillRun, pickExecutor, routeFor, splitHeader } from './lib/routes.mjs'
+import { availability, readState, updateState } from './lib/route-state.mjs'
+import { checkExecutor } from './lib/run-check.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
 
 let ledger = emptyLedger()
@@ -99,6 +102,90 @@ async function logSpawn($, entry) {
   await $.fs.write(`${dir.replaceAll('\\', '/')}/spawns/${id}.json`, JSON.stringify({ model: entry.model, ts: entry.ts, agent: entry.agent }))
 }
 
+const WEEK_MS = 7 * 24 * 3600 * 1000
+
+function stateFs($) {
+  return {
+    exists: (p) => $.fs.exists(p),
+    stat: (p) => $.fs.stat(p),
+    read: (p) => $.fs.read(p),
+    write: (p, t, o) => (o ? $.fs.write(p, t, o) : $.fs.write(p, t)),
+  }
+}
+
+async function routeSpawn($, e, config) {
+  const role = Object.keys(config.routes).find((k) => routeFor({ [k]: [] }, e.subagentType))
+  if (role === undefined) return null
+  try {
+    return await routeRole($, e, config, role)
+  } catch (err) {
+    return { deny: `model-routing: routing ${role} failed (${err?.message ?? err}). Nothing ran. Tell the user, or call again.` }
+  }
+}
+
+async function routeRole($, e, config, role) {
+  const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+  if (!dir) return null
+  const fs = stateFs($)
+  const file = `${dir}/routing-state.json`
+  const sleep = (ms) => $.clock.sleep(ms)
+  const state = await readState(fs, file)
+  const reasons = {}
+  const available = async (name) => {
+    const ex = config.executors[name]
+    let a = availability(state, name, Date.now())
+    if (!a && !ex.check) a = { ok: true, reason: '' }
+    a ??= await checkExecutor(name, ex.check, {
+      run: (argv, o) => $.process.run(argv, o),
+      now: Date.now(),
+      fs,
+      file,
+      sleep,
+      timeoutMs: 60000,
+    })
+    reasons[name] = a.reason
+    return a
+  }
+  const picked = await pickExecutor({ chain: config.routes[role], executors: config.executors, available })
+  if (picked.name === null) {
+    const list = picked.skipped.map((s) => `${s.name}: ${s.reason}`).join('; ')
+    return { deny: `model-routing: no executor is available for ${role}. ${list}. Nothing ran. Tell the user, or call again after the limits reset.` }
+  }
+  const first = picked.skipped[0]
+  const note = first ? `${first.name} ${first.reason}` : (reasons[picked.name] ?? '')
+  const save = () => updateState(fs, file, (s) => ({ ...s, chosen: { ...s.chosen, [role]: { name: picked.name, note } } }), sleep)
+  const ex = picked.executor
+  if (ex === 'self') return { event: e, save }
+  if (ex.agent) {
+    const { model: _caller, ...rest } = e
+    return { event: { ...rest, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) }, save }
+  }
+  const id = String(e.tool_use_id ?? Date.now()).replace(/[^A-Za-z0-9_-]/g, '_')
+  const briefFile = `${dir}/briefs/${id}.md`
+  const { values, body } = splitHeader(e.prompt ?? '')
+  const filled = fillRun(ex.run, values, { brief: briefFile, cwd: await $.session.cwd() })
+  if (filled.invalid) {
+    return { deny: `model-routing: the value of \`${filled.invalid}\` is not allowed. Use letters, digits and . _ / : @ + , ~ - only, not starting with -.` }
+  }
+  if (filled.missing) {
+    return { deny: `model-routing: the ${picked.name} command needs \`${filled.missing}\`. Add \`${filled.missing}: <value>\` as the first line of the prompt and call again.` }
+  }
+  await $.fs.write(briefFile, body)
+  const prompt = [
+    `model-routing-executor: ${picked.name}`,
+    'Run this command exactly once in the shell, wait for it to finish, then reply with its full output unchanged and a last line `model-routing-exit: <code>`:',
+    filled.command,
+  ].join('\n')
+  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt }, save }
+}
+
+async function cleanBriefs($, dir) {
+  const old = Date.now() - WEEK_MS
+  for (const f of await $.fs.list(`${dir}/briefs`)) {
+    if (f.kind === 'file' && f.mtimeMs < old) await $.fs.remove(`${dir}/briefs/${f.name}`)
+  }
+}
+
 export function register(on) {
   on('agent.offer', async ($, e, next) => {
     if (!sources.has(e.agent)) sources.set(e.agent, new Set())
@@ -111,10 +198,20 @@ export function register(on) {
     let e = e0
     let input = e
     let config = defaultConfig()
+    let save = null
     try {
       config = await readConfig($)
       const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
       if (target) e = input = { ...e, subagentType: target }
+      if (config.isOn && Object.keys(config.routes).length) {
+        try {
+          const r = await routeSpawn($, e, config)
+          if (r?.deny) return { deny: r.deny }
+          if (r?.event) { e = input = r.event; save = r.save }
+        } catch (err) {
+          try { $.ui.log(`model-routing: routing skipped: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
+        }
+      }
       const seen = sources.get(e.subagentType)
       const source = seen?.size === 1 ? [...seen][0] : undefined
       let pins = {}
@@ -137,6 +234,7 @@ export function register(on) {
         envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
       })
       if (deny) return { deny }
+      if (save) { try { await save() } catch {} }
       const model = defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
@@ -205,6 +303,10 @@ export function register(on) {
     } catch (err) {
       try { $.ui.log(`model-routing migration failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
     }
+    try {
+      const dataDir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+      if (dataDir) await cleanBriefs($, dataDir)
+    } catch {}
     return next(e)
   })
 
@@ -251,10 +353,39 @@ export function register(on) {
         toggle('auto', 'auto', config.autoSwitch, (c) => ({ ...c, autoSwitch: !c.autoSwitch, mode: c.manualMode })),
       ],
     })
+    const keys = Object.keys(config.routes)
+    let roles = null
+    if (keys.length) {
+      let chosen = {}
+      try {
+        const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+        if (dir) chosen = (await readState(stateFs($), `${dir}/routing-state.json`)).chosen
+      } catch {}
+      try {
+        roles = Box({
+          children: [
+            dim('roles '),
+            ...keys.flatMap((k, i) => {
+              const chain = config.routes[k]
+              const c = chosen[k]
+              const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
+              const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
+              const btn = toggle(`role:${k}`, `${k}: ${name}${note}`, name === chain[0], (cfg) => {
+                const cur = cfg.routes[k]
+                return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
+              })
+              return i ? [dim('  '), btn] : [btn]
+            }),
+          ],
+        })
+      } catch {
+        roles = null
+      }
+    }
     const theirs = await next(e)
     return Box({
       flexDirection: 'column',
-      children: [controls, ...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
+      children: [controls, ...(roles ? [roles] : []), ...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
     })
   })
 }

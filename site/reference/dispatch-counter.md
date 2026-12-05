@@ -34,6 +34,16 @@ node "<plugin>/hooks/dispatch-counter.mjs" tokens
 
 Coverage note: dispatch counts see Agent-tool dispatches only (the hook matches `Agent|Task`); Workflow-spawned agents never pass through that tool, so they are invisible to the dispatch report - but `tokens` reads their transcripts (nested under `subagents/workflows/`) and counts their volume against the parent session like any other subagent.
 
+## Failed role-routing runs
+
+The same PostToolUse hook reads the result of a [role routing](/guides/role-routing) command run, only when the tool response has `agentType` `model-routing:cli-runner`; any other agent is ignored. It reads the routed prompt from `tool_response.prompt` and the output from `tool_response.handbackReport.text`. When the last line is `model-routing-exit: <code>` with a code other than 0, it marks the executor as failed for 30 minutes in `routing-state.json` and prints one line, as `systemMessage` and `additionalContext`:
+
+```text
+model-routing: <name> failed; the next call of this role goes to the next executor for 30 minutes.
+```
+
+A run in the background never returns its result to this hook. A SubagentStop hook (matcher `model-routing:cli-runner`) reads the last `SubagentHandback` message in the subagent transcript (else `last_assistant_message`) instead, marks the failure the same way and prints the same line as a `systemMessage`. It does nothing for any other agent and writes nothing else.
+
 ## The dispatch report
 
 Each dispatch is judged against the session model it was dispatched from: ran cheaper, ran at the session tier, ran above it, or not comparable (a model or session family the tier table does not know). The model a dispatch ran on is the one the mod recorded when it applied the automatic default or saw the pin; without that record the report reconstructs it in the harness order: `model` param, frontmatter pin, `CLAUDE_CODE_SUBAGENT_MODEL`, session model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides every param and pin, and those rows read `agent (forced=...)`.
