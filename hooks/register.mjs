@@ -173,8 +173,8 @@ async function routeRole($, e, config, role) {
   await $.fs.write(briefFile, body)
   const prompt = [
     `model-routing-executor: ${picked.name}`,
-    'Run this command exactly once in the shell, wait for it to finish, then reply with its full output unchanged and a last line `model-routing-exit: <code>`:',
-    filled.command,
+    'Run this command exactly once with the Bash tool in the foreground (timeout 600000, never run_in_background), then reply with its full output unchanged. The command prints its last line `model-routing-exit: <code>` itself:',
+    `(\n${filled.command}\n) 2>&1; echo "model-routing-exit: $?"`,
   ].join('\n')
   return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt }, save }
 }

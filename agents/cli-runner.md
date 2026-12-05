@@ -15,9 +15,11 @@ instruction, then the command. Rules:
 - Run the command exactly once, exactly as given. Never edit it, never retry
   it with other flags, never run anything else.
 - Never edit or write files.
-- If the command may run long, run it in the background and wait for the
-  completion notification; do not poll in a loop.
+- Run it with the Bash tool in the foreground with `timeout: 600000`. Never
+  set `run_in_background`: your reply ends your run, so a background command
+  would be lost.
 - Reply with the command's full output unchanged. Do not summarise, explain or
-  comment on it.
-- End the reply with a last line `model-routing-exit: <code>` holding the
-  command's exit code.
+  comment on it. The command prints its own last line
+  `model-routing-exit: <code>`; keep it as the last line.
+- If the Bash tool says the command moved to the background or timed out, end
+  the reply with `model-routing-exit: unknown`.
