@@ -145,10 +145,13 @@ async function routeSpawn($, e, config) {
   }
   const first = picked.skipped[0]
   const note = first ? `${first.name} ${first.reason}` : (reasons[picked.name] ?? '')
-  await updateState(fs, file, (s) => ({ ...s, chosen: { ...s.chosen, [role]: { name: picked.name, note } } }), sleep)
+  const save = () => updateState(fs, file, (s) => ({ ...s, chosen: { ...s.chosen, [role]: { name: picked.name, note } } }), sleep)
   const ex = picked.executor
-  if (ex === 'self') return { event: e }
-  if (ex.agent) return { event: { ...e, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) } }
+  if (ex === 'self') return { event: e, save }
+  if (ex.agent) {
+    const { model: _caller, ...rest } = e
+    return { event: { ...rest, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) }, save }
+  }
   const id = String(e.tool_use_id ?? Date.now()).replace(/[^A-Za-z0-9_-]/g, '_')
   const briefFile = `${dir}/briefs/${id}.md`
   const { values, body } = splitHeader(e.prompt ?? '')
@@ -162,7 +165,7 @@ async function routeSpawn($, e, config) {
     'Run this command exactly once in the shell, wait for it to finish, then reply with its full output unchanged and a last line `model-routing-exit: <code>`:',
     filled.command,
   ].join('\n')
-  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt } }
+  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt }, save }
 }
 
 async function cleanBriefs($, dir) {
@@ -184,6 +187,7 @@ export function register(on) {
     let e = e0
     let input = e
     let config = defaultConfig()
+    let save = null
     try {
       config = await readConfig($)
       const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
@@ -192,7 +196,7 @@ export function register(on) {
         try {
           const r = await routeSpawn($, e, config)
           if (r?.deny) return { deny: r.deny }
-          if (r?.event) e = input = r.event
+          if (r?.event) { e = input = r.event; save = r.save }
         } catch (err) {
           try { $.ui.log(`model-routing: routing skipped: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
         }
@@ -219,6 +223,7 @@ export function register(on) {
         envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
       })
       if (deny) return { deny }
+      if (save) { try { await save() } catch {} }
       const model = defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
@@ -284,10 +289,13 @@ export function register(on) {
           $.ui.log(`model-routing: ${what}.${link} Routing modes are set with the band buttons.`)
         }
       }
-      if (dataDir) { try { await cleanBriefs($, dataDir) } catch {} }
     } catch (err) {
       try { $.ui.log(`model-routing migration failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
     }
+    try {
+      const dataDir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
+      if (dataDir) await cleanBriefs($, dataDir)
+    } catch {}
     return next(e)
   })
 

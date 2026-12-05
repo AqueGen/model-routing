@@ -281,3 +281,50 @@ test('isOn false turns routing off', async ($, on) => {
   await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
   expect(last.subagentType).toBe('model-routing:reviewer')
 })
+
+const stateOf = (s: object) => ({ checks: {}, failed: {}, chosen: {}, ...s })
+
+test('a refused call leaves the chosen executor unchanged', async ($, on) => {
+  checkRun(0, '')(on)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  files[`${DATA}/routing-state.json`] = JSON.stringify(stateOf({ chosen: { reviewer: { name: 'self', note: '' } } }))
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'no header' }, files)
+  expect(r.deny).toMatch(/needs `base`/)
+  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'self', note: '' })
+})
+
+test('an agent executor without model drops the caller model and passes strict', async ($, on) => {
+  const files = routed('"mode":"strict","executors":{"rev":{"agent":"model-routing:reviewer"}},"routes":{"task-reviewer":["rev"]}')
+  const r = await spawn($, on, { subagentType: 'model-routing:task-reviewer', model: 'sonnet', description: 'x [final]' }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('model-routing:reviewer')
+  expect(last.model).toBeUndefined()
+})
+
+test('a fresh cached passing check makes no process call', async ($, on) => {
+  let calls = 0
+  on('process.run', async () => (calls++, { value: { exitCode: 1, stdout: 'no', stderr: '' } }) as any)
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  files[`${DATA}/routing-state.json`] = JSON.stringify(stateOf({ checks: { codex: { ok: true, reason: 'cached', at: Date.now() - 60000 } } }))
+  await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nx' }, files)
+  expect(calls).toBe(0)
+  expect(last.subagentType).toBe('model-routing:cli-runner')
+})
+
+test('a failed mark skips the executor with its reason', async ($, on) => {
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  files[`${DATA}/routing-state.json`] = JSON.stringify(stateOf({ failed: { codex: Date.now() + 600000 } }))
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nx' }, files)
+  expect(r.deny).toContain('codex: failed a run, skipped until')
+})
+
+test('session.start removes briefs older than 7 days and keeps fresh ones', async ($, on) => {
+  const removed: string[] = []
+  const day = 86400000
+  on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
+  on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: DATA } }) as any)
+  on('fs.list', async (_$: any, e: any) => ({ value: e.path.endsWith('briefs') ? [{ name: 'old.md', kind: 'file', size: 1, mtimeMs: Date.now() - 8 * day }, { name: 'new.md', kind: 'file', size: 1, mtimeMs: Date.now() - day }] : [] }) as any)
+  on('fs.remove', async (_$: any, e: any) => { removed.push(e.path.split(String.fromCharCode(92)).join('/')); return { value: undefined } as any })
+  await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: false })
+  expect(removed).toEqual([`${DATA}/briefs/old.md`])
+})
