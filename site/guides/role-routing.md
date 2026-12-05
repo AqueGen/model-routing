@@ -23,7 +23,7 @@ Routing is off when `routes` is empty or `isOn` is `false`.
 {
   "executors": {
     "codex-review": {
-      "run": "codex review --base {base} \"$(cat {brief})\"",
+      "run": "codex exec --sandbox read-only - < {brief}",
       "check": "my-codex-limits-check"
     },
     "grok-advisor": {
@@ -38,7 +38,7 @@ Routing is off when `routes` is empty or `isOn` is `false`.
 }
 ```
 
-- `codex-review` is a command executor. `codex review` takes its instructions as an argument, so the command reads them from the brief file. Replace `my-codex-limits-check` with a command of your own that exits 0 while Codex has room left.
+- `codex-review` is a command executor. `codex exec` reads its prompt from standard input when the prompt is `-`, so the command feeds it the brief file, and the read-only sandbox keeps it from editing files. `codex review --base {base}` is a simpler command, but it takes no custom instructions, and a prompt starting with `base: <branch>` is then needed. Replace `my-codex-limits-check` with a command of your own that exits 0 while Codex has room left.
 - `grok-advisor` runs Grok as a read-only advisor: it may only read files, and the flags turn off memory and prompts for permission. It sends the prompt and the files it reads to xAI. Use it only for work you are willing to send there.
 - `opus-advisor` is an agent executor. The advisor runs as before, but on opus. When an executor changes the agent type, the `model` the caller passed is dropped. The executor's `model` applies, or the agent's own pin when the executor has none.
 
@@ -66,11 +66,16 @@ The command may use placeholders in braces. Each value is put in single quotes, 
 | `{cwd}` | The session's working directory. |
 | `{name}` | Any header line key, see below. |
 
-Header lines are lines at the top of the prompt that look like `key: value`, where the key starts with a lowercase letter and has only lowercase letters, digits, `-` and `_`. They end at the first line that does not match. They are removed from the brief. For the example above, the prompt for a review starts with:
+Header lines are lines at the top of the prompt that look like `key: value`, where the key starts with a lowercase letter and has only lowercase letters, digits, `-` and `_`. They end at the first line that does not match. They are removed from the brief. For the example above, the prompt for a review has no header line, because the command needs no value besides the brief:
+
+```text
+Review the changes on this branch against `main` for correctness bugs.
+```
+
+With `codex review --base {base}` the prompt starts with a header line instead:
 
 ```text
 base: main
-Review the changes on this branch for correctness bugs.
 ```
 
 The brief files are written to `${CLAUDE_PLUGIN_DATA}/briefs/` and deleted after 7 days.
