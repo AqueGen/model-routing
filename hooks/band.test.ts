@@ -274,10 +274,23 @@ test('pressing a role rotates its chain and keeps the other config keys', async 
   const files: Record<string, string> = { [CONFIG_FILE]: ROUTES, [STATE_FILE]: '{"chosen":{}}' }
   dataFs($, on, files)
   const ui = await mount($)
-  await ui.press({ key: 'reviewer' })
+  await ui.press({ key: 'role:reviewer' })
   const saved = JSON.parse(files[CONFIG_FILE])
   expect(saved.routes).toEqual({ reviewer: ['self', 'codex'], advisor: ['grok'] })
   expect(saved.mine).toBe(1)
   expect(files[STATE_FILE]).toBe('{"chosen":{}}')
+  await ui.unmount()
+})
+
+test('a role press rotates the chain the file holds now, not the one rendered', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
+  dataFs($, on, files)
+  const ui = await mount($)
+  files[CONFIG_FILE] = '{"routes":{"reviewer":["a","b","c"]},"mine":2}'
+  await ui.press({ key: 'role:reviewer' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ reviewer: ['b', 'c', 'a'] })
+  files[CONFIG_FILE] = '{"routes":{"advisor":["grok"]}}'
+  await ui.press({ key: 'role:reviewer' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ advisor: ['grok'] })
   await ui.unmount()
 })

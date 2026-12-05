@@ -358,7 +358,10 @@ export function register(on) {
             const c = chosen[k]
             const name = typeof c?.name === 'string' && c.name ? c.name : chain[0]
             const note = typeof c?.note === 'string' && c.note ? ` (${c.note})` : ''
-            const btn = toggle(k, `${k}: ${name}${note}`, name === chain[0], (cfg) => ({ ...cfg, routes: { ...cfg.routes, [k]: [...chain.slice(1), chain[0]] } }))
+            const btn = toggle(`role:${k}`, `${k}: ${name}${note}`, name === chain[0], (cfg) => {
+              const cur = cfg.routes[k]
+              return cur ? { ...cfg, routes: { ...cfg.routes, [k]: [...cur.slice(1), cur[0]] } } : null
+            })
             return i ? [dim('  '), btn] : [btn]
           }),
         ],
@@ -367,7 +370,7 @@ export function register(on) {
     const theirs = await next(e)
     return Box({
       flexDirection: 'column',
-      children: [controls, ...(roles ? [roles] : []),...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
+      children: [controls, ...(roles ? [roles] : []), ...(text ? [Text({ children: [text] })] : []), ...(theirs ? [theirs] : [])],
     })
   })
 }
