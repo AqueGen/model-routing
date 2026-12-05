@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { STILL_RUNNING, runnerCommands } from "./runs.mjs";
@@ -37,12 +37,21 @@ test("wait reports still running while the job runs", () => {
   assert.equal(bash(wait), "late\nmodel-routing-exit: 0\n");
 });
 
-test("a job that cannot start ends the start command with exit 127", () => {
+test("a script that cannot be written fails at once with exit 127", () => {
   const base = fresh("r4");
-  mkdirSync(`${base}.sh`, { recursive: true });
+  mkdirSync(`${base}.sh.tmp`, { recursive: true });
   const { start } = runnerCommands("echo never", base);
-  const out = bash(start.replace("{1..40}", "{1..2}"));
-  assert.match(out, /model-routing-exit: 127\n$/);
+  assert.match(bash(start), /model-routing-exit: 127\n$/);
+  assert.equal(existsSync(`${base}.log`), false);
+});
+
+test("a script that starts after the deadline never runs the command", () => {
+  const base = fresh("r5");
+  const { start } = runnerCommands("echo ran", base);
+  const late = start.replace("{1..40}", "{1..1}").replace("{ nohup bash", "{ ( sleep 2; nohup bash").replace("2>&1 & }", "2>&1 ) > /dev/null 2>&1 & }");
+  assert.match(bash(late), /model-routing-exit: 127\n$/);
+  bash("sleep 4");
+  assert.equal(existsSync(`${base}.log`), false);
 });
 
 test("a preset executor resolves to its command and own fields win", () => {

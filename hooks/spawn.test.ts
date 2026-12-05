@@ -247,7 +247,7 @@ test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, 
   expect(last.subagentType).toBe('model-routing:cli-runner')
   expect(last.model).toBe('haiku')
   expect(last.prompt.startsWith('model-routing-executor: codex\n')).toBe(true)
-  expect(last.prompt).toContain(`\nstart:\nmkdir -p '${DATA}/runs'\n`)
+  expect(last.prompt).toContain(`\nstart:\nmkdir -p '${DATA}/runs' && `)
   expect(last.prompt).toContain('--base main --cwd')
   expect(last.prompt).toContain("--cwd 'C:/work'")
   expect(last.prompt).toContain(`nohup bash '${DATA}/runs/tu1.sh'`)
