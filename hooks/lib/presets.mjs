@@ -39,7 +39,17 @@ export function addPreset(config, name) {
   return { ...config, executors: { ...config.executors, [name]: { preset: name } }, routes }
 }
 
-const runsBin = (ex, bin) => new RegExp(`(^|[\\s/\\\\])${bin}([\\s/\\\\.]|$)`).test(resolveExecutor(ex)?.run ?? '')
+const program = (word) => (word ?? '').replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|mjs|js)$/i, '').toLowerCase()
+
+// The program a command starts: its first word, or the script a node/npx/bash first word runs.
+function runsBin(ex, bin) {
+  const words = (resolveExecutor(ex)?.run ?? '').trim().split(/\s+/)
+  const first = program(words[0])
+  if (first === bin) return true
+  if (!['node', 'npx', 'bash', 'sh'].includes(first)) return false
+  const script = program(words.slice(1).find((w) => !w.startsWith('-')))
+  return script === bin || script.startsWith(`${bin}-`)
+}
 
 export const missingPresets = (config, found) =>
   found.filter((n) => isPreset(n) && !Object.hasOwn(config.executors, n) && !Object.values(config.executors).some((ex) => runsBin(ex, PRESETS[n].bin)))

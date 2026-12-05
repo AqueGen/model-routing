@@ -2,7 +2,7 @@
 // Run before a release: node scripts/e2e-routing.mjs [--real] [name ...]
 // --real also calls the installed codex, gemini and grok (a few short calls on their limits).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,13 +73,26 @@ function dispatch(prompt) {
   const outer = `Dispatch the model-routing:advisor agent in the foreground with exactly this prompt, keeping every line:\n<<<\n${prompt}\n>>>\nThen print a line E2E-BEGIN, the agent's full reply verbatim (or the refusal text if the dispatch was refused), and a line E2E-END. Nothing else.`;
   const r = spawnSync("claude", ["-p", "--plugin-dir", repo, "--allowedTools", "Agent", "--output-format", "text"], { cwd: work, input: outer, encoding: "utf8", timeout: 15 * 60000, shell: process.platform === "win32" });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
-  const m = out.match(/E2E-BEGIN([\s\S]*?)E2E-END/);
-  return m ? m[1] : out;
+  const m = (r.stdout ?? "").match(/E2E-BEGIN([\s\S]*?)E2E-END/);
+  if (r.error || r.status !== 0 || !m) {
+    const why = [`status ${r.status}`, r.error && r.error.message, !m && "no E2E framing"].filter(Boolean).join(", ");
+    return { ok: false, text: `claude -p failed (${why}): ${out}` };
+  }
+  return { ok: true, text: m[1] };
 }
 
-const backup = mkdtempSync(join(tmpdir(), "mr-e2e-data-"));
-if (existsSync(data)) cpSync(data, backup, { recursive: true });
+// The run uses the real profile (a fresh one has no sign-in), so it refuses to touch data it did not create.
+const legacy = join(dirname(dirname(dirname(data))), "model-routing");
+if (existsSync(data) && readdirSync(data).length) {
+  console.error(`Stop: ${data} is not empty. Move it away or empty it, then run again.`);
+  process.exit(2);
+}
+if (existsSync(legacy)) {
+  console.error(`Stop: ${legacy} exists; a test session would migrate it into ${data}. Start the plugin once normally to migrate it, then run again.`);
+  process.exit(2);
+}
 const results = [];
+const check = (res, expect) => res.ok && expect(res.text);
 try {
   const unit = spawnSync("claude", ["plugin", "test", "."], { cwd: repo, encoding: "utf8", shell: process.platform === "win32" });
   results.push({ name: "mod tests", ok: unit.status === 0, detail: (unit.stdout.match(/\d+ pass\s+\d+ fail/) ?? [""])[0].replace(/\s+/g, " ") });
@@ -89,19 +102,17 @@ try {
     rmSync(data, { recursive: true, force: true });
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify(s.config));
-    let reply = dispatch(s.prompt);
-    let ok = s.expect(reply);
+    let res = dispatch(s.prompt);
+    let ok = check(res, s.expect);
     if (ok && s.then) {
-      reply = dispatch(s.then.prompt);
-      ok = s.then.expect(reply);
+      res = dispatch(s.then.prompt);
+      ok = check(res, s.then.expect);
     }
-    results.push({ name: s.name, ok, detail: ok ? "" : reply.trim().split("\n").slice(-6).join(" | ") });
+    results.push({ name: s.name, ok, detail: ok ? "" : res.text.trim().split("\n").slice(-6).join(" | ") });
     console.log(`${ok ? "PASS" : "FAIL"} ${s.name}`);
   }
 } finally {
   rmSync(data, { recursive: true, force: true });
-  if (readdirSync(backup).length) cpSync(backup, data, { recursive: true });
-  rmSync(backup, { recursive: true, force: true });
   rmSync(work, { recursive: true, force: true });
 }
 console.log("\n" + results.map((r) => `${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.detail ? `  ${r.detail}` : ""}`).join("\n"));

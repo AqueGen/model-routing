@@ -390,8 +390,8 @@ export function register(on) {
         }
       } catch {}
       const clip = (s) => (s.length > 40 ? `${s.slice(0, 39)}…` : s)
-      const retry = (name) => Button({
-        key: `retry:${name}`,
+      const retry = (name, key) => Button({
+        key,
         label: `retry ${name}`,
         variant: 'secondary',
         dimColor: true,
@@ -417,22 +417,25 @@ export function register(on) {
           const a = availability(state, n, now)
           return a && !a.ok ? a.reason : null
         }
+        const unchecked = (n) => n !== 'self' && !availability(state, n, now) && !!resolveExecutor(config.executors[n])?.check
         const width = Math.max(...keys.map((k) => k.slice(k.lastIndexOf(':') + 1).length))
         const rows = keys.map((k) => {
           const chain = config.routes[k]
           const short = k.slice(k.lastIndexOf(':') + 1)
           const label = keys.some((o) => o !== k && o.slice(o.lastIndexOf(':') + 1) === short) ? k : short.padEnd(width)
-          const runs = chain.find((n) => !skipOf(n)) ?? null
+          const runs = chain.findIndex((n) => !skipOf(n))
           return Box({
             children: [
               dim(`${label}  `),
               ...chain.flatMap((n, i) => {
                 const skip = skipOf(n)
-                const btn = toggle(`pick:${k}:${n}`, `${i + 1} ${shown(n)}${skip ? ` (${clip(skip)})` : ''}`, n === runs, (cfg) => {
+                const mark = skip ? ` (${clip(skip)})` : unchecked(n) ? '?' : ''
+                const btn = toggle(`pick:${k}:${i}`, `${i + 1} ${shown(n)}${mark}`, i === runs, (cfg) => {
                   const cur = cfg.routes[k]
-                  return cur?.includes(n) ? { ...cfg, routes: { ...cfg.routes, [k]: [n, ...cur.filter((x) => x !== n)] } } : null
+                  const at = cur?.indexOf(n) ?? -1
+                  return at > 0 ? { ...cfg, routes: { ...cfg.routes, [k]: [n, ...cur.slice(0, at), ...cur.slice(at + 1)] } } : null
                 })
-                const again = skip && skip !== 'not defined' ? [dim(' '), retry(n)] : []
+                const again = skip && skip !== 'not defined' ? [dim(' '), retry(n, `retry:${k}:${i}`)] : []
                 return [...(i ? [dim(' ')] : []), btn, ...again]
               }),
             ],
