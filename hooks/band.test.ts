@@ -245,6 +245,19 @@ test('no routes leaves the band without a roles row', async ($, on) => {
   await ui.unmount()
 })
 
+test('routes that hold only self show no roles row; a route with an executor shows only that role', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{"routes":{"reviewer":["self"]}}' }
+  dataFs($, on, files)
+  let ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /roles/ })).toBeUndefined()
+  await ui.unmount()
+  files[CONFIG_FILE] = '{"executors":{"codex":{"run":"x"}},"routes":{"reviewer":["self"],"advisor":["self","codex"]}}'
+  ui = await mount($)
+  expect(await ui.find({ type: 'Button', text: 'advisor: self' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /^reviewer/ })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('routes add a roles row with one button per role, the chosen executor and its note', async ($, on) => {
   const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
   dataFs($, on, files)

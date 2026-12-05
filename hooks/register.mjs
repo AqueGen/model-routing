@@ -353,7 +353,7 @@ export function register(on) {
         toggle('auto', 'auto', config.autoSwitch, (c) => ({ ...c, autoSwitch: !c.autoSwitch, mode: c.manualMode })),
       ],
     })
-    const keys = Object.keys(config.routes)
+    const keys = Object.keys(config.routes).filter((k) => config.routes[k].some((n) => n !== 'self'))
     let roles = null
     if (keys.length) {
       let chosen = {}
