@@ -39,4 +39,7 @@ export function addPreset(config, name) {
   return { ...config, executors: { ...config.executors, [name]: { preset: name } }, routes }
 }
 
-export const missingPresets = (config, found) => found.filter((n) => isPreset(n) && !Object.hasOwn(config.executors, n))
+const runsBin = (ex, bin) => new RegExp(`(^|[\\s/\\\\])${bin}([\\s/\\\\.]|$)`).test(resolveExecutor(ex)?.run ?? '')
+
+export const missingPresets = (config, found) =>
+  found.filter((n) => isPreset(n) && !Object.hasOwn(config.executors, n) && !Object.values(config.executors).some((ex) => runsBin(ex, PRESETS[n].bin)))

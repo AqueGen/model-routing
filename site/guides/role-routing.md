@@ -60,7 +60,7 @@ The plugin knows three tools. An executor can name one with `preset` instead of 
 
 Fields you write next to `preset` replace the preset's own, as `check` does here.
 
-At session start the plugin looks for `codex`, `grok` and `gemini` on your PATH. A tool that is found and not yet an executor gets a `+ <name>` button in the band. A press adds `{ "preset": "<name>" }` and puts the name after `self` in the routes of the roles in the table, so Claude Code stays the default and the role button switches to the tool. The `×` button sets `"discover": false` and hides the offers; set it back to `true` to see them again.
+At session start the plugin looks for `codex`, `grok` and `gemini` on your PATH. A tool that is found, is not yet an executor and is not already run by one of your executors gets a `+ <name>` button in the band. A press adds `{ "preset": "<name>" }` and puts the name at the end of the routes of the roles in the table (a new route starts with `self`), so Claude Code stays the default and the tool gets its own button to pick it. The `×` button sets `"discover": false` and hides the offers; set it back to `true` to see them again.
 
 ## Checks
 
@@ -140,15 +140,21 @@ The failure is detected from the `model-routing-exit:` line. A foreground run is
 
 ## The band
 
-A `roles` row appears in the band only when a route names an executor besides `self`, or when a found tool is offered (see [Presets and found tools](#presets-and-found-tools)). Each such role has one button; a route that holds only `self` gets none.
-
-To keep Claude Code as the default and switch to your own executor by hand, put `self` first, for example `"model-routing:reviewer": ["self", "codex-review"]`. A press makes `codex-review` first; the next press brings `self` back.
+The band shows one line per role whose route names an executor besides `self`, and an `add` line when a found tool is offered (see [Presets and found tools](#presets-and-found-tools)). A route that holds only `self` gets no line.
 
 ```text
-roles reviewer: self (codex-review BLOCKED: week) retry codex-review   advisor: grok-advisor   add + gemini ×
+reviewer  [1 codex-review (BLOCKED: week)] retry codex-review [2 claude]
+advisor   [1 codex-advice] [2 gemini] [3 claude]
+add       [+ grok] [×]
 ```
 
-The label is `<role>: <name>`. `<role>` is the route key after its last colon, or the whole key when two keys would get the same short name. The name is the executor used by the last dispatch of the role, or the first one in the chain before any dispatch. When the first executor is skipped right now (its check failed in the last 5 minutes, or it failed a run in the last 30), the label shows the executor that runs instead and ends with `(<first> <reason>)`, and a `retry <first>` button follows. The retry button clears the skip and the cached check, so the next call tries the first executor again. When a fallback ran for another reason, the label ends with the note of that dispatch. Notes are cut to 40 characters. The button is dimmed when the executor shown is not the first in the chain. A press moves the first executor of the chain to the end, so the next call tries the next one first. The change is written to `config.json`.
+The route's order is its priority. Each executor has a button with its place in the order; `self` is shown as `claude`. The lit button is the executor the next call runs: the first one that is not skipped right now. Here Codex is out of limits, so reviews run on Claude until it is back. A press moves that executor to place 1. To set an order such as Codex, then Gemini, then Claude, press them from last to first: `claude`, `gemini`, `codex`. The change is written to `config.json`.
+
+An executor that is skipped right now (its check failed in the last 5 minutes, or it failed a run in the last 30) shows the reason in its button, cut to 40 characters, and a `retry <name>` button follows. Retry clears the skip and the cached check, so the next call tries that executor again.
+
+With no routes, Claude Code does every role. A `+` press keeps it that way: the new tool goes to the end of the route, after `claude`, until you press it.
+
+Before 0.23 the band had one button per role that rotated the route on each press. Your routes need no change: the same `config.json` works with the new buttons.
 
 ## Tell Claude to use the roles
 

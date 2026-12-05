@@ -235,89 +235,80 @@ test('showStats false hides the limits, aboveSession off hides the above-session
   await ui.unmount()
 })
 
-const ROUTES = '{"routes":{"reviewer":["codex","self"],"advisor":["grok"]},"mine":1}'
+const ROUTES = '{"executors":{"codex":{"run":"x"},"grok":{"run":"y"}},"routes":{"reviewer":["self","codex"],"advisor":["grok"]},"mine":1}'
 const STATE_FILE = 'C:/data/routing-state.json'
+const isLit = (b: any) => ((b as any).props?.dimColor ?? (b as any).dimColor) === false
 
 test('no routes leaves the band without a roles row', async ($, on) => {
   dataFs($, on, {})
   const ui = await mount($)
-  expect(await ui.find({ type: 'Text', text: /roles/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /claude$/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('routes that hold only self show no roles row; a route with an executor shows only that role', async ($, on) => {
+test('a route that holds only self shows no row; a route with an executor shows only that role', async ($, on) => {
   const files: Record<string, string> = { [CONFIG_FILE]: '{"routes":{"reviewer":["self"]}}' }
   dataFs($, on, files)
   let ui = await mount($)
-  expect(await ui.find({ type: 'Text', text: /roles/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /claude$/ })).toBeUndefined()
   await ui.unmount()
   files[CONFIG_FILE] = '{"executors":{"codex":{"run":"x"}},"routes":{"reviewer":["self"],"advisor":["self","codex"]}}'
   ui = await mount($)
-  expect(await ui.find({ type: 'Button', text: 'advisor: self' })).toBeDefined()
-  expect(await ui.find({ type: 'Button', text: /^reviewer/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^advisor/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^reviewer/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'pick:advisor:self', text: '1 claude' })).toBeDefined()
   await ui.unmount()
 })
 
-test('routes add a roles row with one button per role, the chosen executor and its note', async ($, on) => {
+test('each role shows one button per executor and lights the one that runs', async ($, on) => {
   const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
   dataFs($, on, files)
-  let ui = await mount($)
-  expect(await ui.find({ type: 'Text', text: /^roles/ })).toBeDefined()
-  expect(await ui.find({ type: 'Button', text: 'reviewer: codex' })).toBeDefined()
-  expect(await ui.find({ type: 'Button', text: 'advisor: grok' })).toBeDefined()
-  await ui.unmount()
-
-  files[STATE_FILE] = '{"chosen":{"reviewer":{"name":"self","note":"codex 92%"},"advisor":7}}'
-  ui = await mount($)
-  const fell = await ui.find({ type: 'Button', text: 'reviewer: self (codex 92%)' })
-  expect(fell).toBeDefined()
-  expect((fell as any).props?.dimColor ?? (fell as any).dimColor).toBe(true)
-  expect(await ui.find({ type: 'Button', text: 'advisor: grok' })).toBeDefined()
-  await ui.unmount()
-
-  files[STATE_FILE] = '{"chosen":{"reviewer":{"name":"codex","note":"5h 40%"}}}'
-  ui = await mount($)
-  const ok = await ui.find({ type: 'Button', text: 'reviewer: codex' })
-  expect(ok).toBeDefined()
-  expect((ok as any).props?.dimColor ?? (ok as any).dimColor).toBe(false)
-  await ui.unmount()
-})
-
-test('a role label uses the short role name and clips a long fallback note', async ($, on) => {
-  const files: Record<string, string> = {
-    [CONFIG_FILE]: '{"routes":{"model-routing:reviewer":["codex","self"],"a:advisor":["x"],"b:advisor":["y"]}}',
-    [STATE_FILE]: `{"chosen":{"model-routing:reviewer":{"name":"self","note":"codex ${'z'.repeat(60)}"}}}`,
-  }
-  dataFs($, on, files)
   const ui = await mount($)
-  expect(await ui.find({ type: 'Button', text: `reviewer: self (codex ${'z'.repeat(33)}…)` })).toBeDefined()
-  expect(await ui.find({ type: 'Button', text: 'a:advisor: x' })).toBeDefined()
-  expect(await ui.find({ type: 'Button', text: 'b:advisor: y' })).toBeDefined()
+  const claude = await ui.find({ type: 'Button', key: 'pick:reviewer:self' })
+  const codex = await ui.find({ type: 'Button', key: 'pick:reviewer:codex' })
+  expect(claude?.text).toBe('1 claude')
+  expect(codex?.text).toBe('2 codex')
+  expect(isLit(claude)).toBe(true)
+  expect(isLit(codex)).toBe(false)
+  expect(isLit(await ui.find({ type: 'Button', key: 'pick:advisor:grok' }))).toBe(true)
   await ui.unmount()
 })
 
-test('pressing a role rotates its chain and keeps the other config keys', async ($, on) => {
+test('picking an executor moves it to the front and keeps the other keys', async ($, on) => {
   const files: Record<string, string> = { [CONFIG_FILE]: ROUTES, [STATE_FILE]: '{"chosen":{}}' }
   dataFs($, on, files)
-  const ui = await mount($)
-  await ui.press({ key: 'role:reviewer' })
+  let ui = await mount($)
+  await ui.press({ key: 'pick:reviewer:codex' })
   const saved = JSON.parse(files[CONFIG_FILE])
-  expect(saved.routes).toEqual({ reviewer: ['self', 'codex'], advisor: ['grok'] })
+  expect(saved.routes).toEqual({ reviewer: ['codex', 'self'], advisor: ['grok'] })
   expect(saved.mine).toBe(1)
   expect(files[STATE_FILE]).toBe('{"chosen":{}}')
   await ui.unmount()
+  ui = await mount($)
+  expect(isLit(await ui.find({ type: 'Button', key: 'pick:reviewer:codex' }))).toBe(true)
+  await ui.press({ key: 'pick:reviewer:self' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes.reviewer).toEqual(['self', 'codex'])
+  await ui.unmount()
 })
 
-test('a role press rotates the chain the file holds now, not the one rendered', async ($, on) => {
+test('a pick applies to the chain the file holds now and ignores a name it no longer has', async ($, on) => {
   const files: Record<string, string> = { [CONFIG_FILE]: ROUTES }
   dataFs($, on, files)
   const ui = await mount($)
-  files[CONFIG_FILE] = '{"routes":{"reviewer":["a","b","c"]},"mine":2}'
-  await ui.press({ key: 'role:reviewer' })
-  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ reviewer: ['b', 'c', 'a'] })
-  files[CONFIG_FILE] = '{"routes":{"advisor":["grok"]}}'
-  await ui.press({ key: 'role:reviewer' })
-  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ advisor: ['grok'] })
+  files[CONFIG_FILE] = '{"routes":{"reviewer":["a","codex","c"]},"mine":2}'
+  await ui.press({ key: 'pick:reviewer:codex' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ reviewer: ['codex', 'a', 'c'] })
+  files[CONFIG_FILE] = '{"routes":{"reviewer":["a"]}}'
+  await ui.press({ key: 'pick:reviewer:c' })
+  expect(JSON.parse(files[CONFIG_FILE]).routes).toEqual({ reviewer: ['a'] })
+  await ui.unmount()
+})
+
+test('two keys with the same short role name keep their full keys', async ($, on) => {
+  dataFs($, on, { [CONFIG_FILE]: '{"executors":{"x":{"run":"x"},"y":{"run":"y"}},"routes":{"a:advisor":["x"],"b:advisor":["y"]}}' })
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Text', text: /^a:advisor/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^b:advisor/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -344,7 +335,7 @@ test('found tools are offered; a press adds the preset after self, the cross hid
   await ui.unmount()
   ui = await mount($)
   expect(await ui.find({ type: 'Button', text: '+ codex' })).toBeUndefined()
-  expect(await ui.find({ type: 'Button', text: 'reviewer: self' })).toBeDefined()
+  expect(isLit(await ui.find({ type: 'Button', key: 'pick:model-routing:reviewer:self' }))).toBe(true)
   await ui.press({ key: 'add:hide' })
   expect(JSON.parse(files[CONFIG_FILE]).discover).toBe(false)
   await ui.unmount()
@@ -353,32 +344,31 @@ test('found tools are offered; a press adds the preset after self, the cross hid
   await ui.unmount()
 })
 
-test('a skipped first executor shows on its role with a retry that clears the skip', async ($, on) => {
-  const until = Date.now() + 20 * 60000
-  const files: Record<string, string> = {
-    [CONFIG_FILE]: '{"executors":{"codex":{"run":"x"}},"routes":{"reviewer":["codex","self"]}}',
-    [STATE_FILE]: JSON.stringify({ failed: { codex: until }, checks: { codex: { ok: true, reason: '', at: 0 } }, chosen: {} }),
-  }
-  dataFs($, on, files)
+test('a tool that an executor already runs is not offered', async ($, on) => {
+  dataFs($, on, { [CONFIG_FILE]: '{"executors":{"codex-review":{"run":"node C:/p/openai-codex/plugins/codex/scripts/codex-companion.mjs review"},"advice":{"run":"codex exec - < {brief}"}}}' })
+  await startWith($, on, 'codex\ngemini\n')
   const ui = await mount($)
-  const btn = await ui.find({ type: 'Button', text: /^reviewer: self \(codex failed a run, skipped until \d\d:\d\d\)$/ })
-  expect(btn).toBeDefined()
-  await ui.press({ key: 'retry:codex' })
-  const state = JSON.parse(files[STATE_FILE])
-  expect(state.failed).toEqual({})
-  expect(state.checks).toEqual({})
+  expect(await ui.find({ type: 'Button', text: '+ codex' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: '+ gemini' })).toBeDefined()
   await ui.unmount()
 })
 
-test('with two skipped executors the label names the executor the dispatch would pick', async ($, on) => {
+test('a skipped executor shows its reason and a retry; the next available one is lit', async ($, on) => {
   const until = Date.now() + 20 * 60000
   const files: Record<string, string> = {
     [CONFIG_FILE]: '{"executors":{"codex":{"run":"x"},"grok":{"run":"y"}},"routes":{"advisor":["codex","grok","self"]}}',
-    [STATE_FILE]: JSON.stringify({ failed: { codex: until, grok: until }, checks: {}, chosen: { advisor: { name: 'grok', note: '' } } }),
+    [STATE_FILE]: JSON.stringify({ failed: { codex: until, grok: until }, checks: { codex: { ok: true, reason: '', at: 0 } }, chosen: {} }),
   }
   dataFs($, on, files)
   const ui = await mount($)
-  expect(await ui.find({ type: 'Button', text: /^advisor: self \(codex failed a run/ })).toBeDefined()
+  const codex = await ui.find({ type: 'Button', key: 'pick:advisor:codex' })
+  expect(codex?.text).toMatch(/^1 codex \(failed a run, skipped until \d\d:\d\d\)$/)
+  expect(isLit(codex)).toBe(false)
+  expect(isLit(await ui.find({ type: 'Button', key: 'pick:advisor:self' }))).toBe(true)
+  await ui.press({ key: 'retry:codex' })
+  const state = JSON.parse(files[STATE_FILE])
+  expect(Object.keys(state.failed)).toEqual(['grok'])
+  expect(state.checks).toEqual({})
   await ui.unmount()
 })
 

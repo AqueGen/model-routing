@@ -75,7 +75,7 @@ model-routing: routing mode '<mode>': <agent> (opus) is for final branch reviews
 
 ## The band
 
-Two rows above the prompt show and switch the mode. A third `roles` row appears when `routes` is set, see [Role routing](/guides/role-routing#the-band).
+Two rows above the prompt show and switch the mode. More lines, one per routed role, appear when `routes` names executors, see [Role routing](/guides/role-routing#the-band).
 
 The two rows:
 
