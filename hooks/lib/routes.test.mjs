@@ -28,6 +28,18 @@ test('splitHeader stops at the first non-header line', () => {
   })
 })
 
+test('splitHeader accepts only lowercase keys with a value', () => {
+  for (const p of ['https://example.com/x\nmore', 'Context: x\nbody', 'key:\nbody']) {
+    assert.deepEqual(splitHeader(p), { values: {}, body: p })
+  }
+  assert.deepEqual(splitHeader('base-ref: x\r\nbody'), { values: { 'base-ref': 'x' }, body: 'body' })
+})
+
+test('fillRun handles hyphenated keys', () => {
+  assert.deepEqual(fillRun('x {base-ref}', { 'base-ref': 'm' }), { command: "x 'm'" })
+  assert.deepEqual(fillRun('x {base-ref}', {}), { missing: 'base-ref' })
+})
+
 test('shQuote keeps one argument', () => {
   assert.equal(shQuote("it's $HOME"), `'it'\\''s $HOME'`)
   assert.equal(shQuote('C:\\a b'), `'C:\\a b'`)

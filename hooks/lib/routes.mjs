@@ -10,9 +10,9 @@ export function splitHeader(prompt) {
   const values = {}
   let i = 0
   for (; i < lines.length; i++) {
-    const m = /^(\w+):[ \t]*(.*?)\s*$/.exec(lines[i])
-    if (!m) break
-    values[m[1]] = m[2]
+    const m = /^([a-z][a-z0-9_-]*): (.+)$/.exec(lines[i].replace(/\r$/, ''))
+    if (!m || !m[2].trim()) break
+    values[m[1]] = m[2].trim()
   }
   return { values, body: lines.slice(i).join('\n') }
 }
@@ -21,7 +21,7 @@ export const shQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 
 export function fillRun(run, values) {
   let missing = null
-  const command = run.replace(/\{(\w+)\}/g, (_, key) => {
+  const command = run.replace(/\{([a-z][a-z0-9_-]*)\}/g, (_, key) => {
     if (!Object.hasOwn(values, key)) {
       missing ??= key
       return ''
