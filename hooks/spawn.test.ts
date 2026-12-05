@@ -246,7 +246,7 @@ test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, 
   await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: main\nreview it' }, files)
   expect(last.subagentType).toBe('model-routing:cli-runner')
   expect(last.model).toBe('haiku')
-  expect(last.prompt).toContain("--base 'main'")
+  expect(last.prompt).toContain('--base main --cwd')
   expect(last.prompt).toContain("--cwd 'C:/work'")
   expect(last.prompt.startsWith('model-routing-executor: codex\n')).toBe(true)
   expect(files[`${DATA}/briefs/tu1.md`]).toBe('review it')
@@ -339,9 +339,11 @@ test('a matched CLI route whose brief write fails refuses instead of forwarding 
   expect(last).toBeNull()
 })
 
-test('a placeholder inside quotes refuses and names the key', async ($, on) => {
+test('a header value outside the safe charset refuses and names the key', async ($, on) => {
   checkRun(0, '')(on)
-  const files = routed('"executors":{"q":{"run":"q --f \\"{brief}\\""}},"routes":{"reviewer":["q"]}')
-  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'x' }, files)
-  expect(r.deny).toBe('model-routing: the q command uses `{brief}` inside quotes or a subshell. Put each placeholder as a separate unquoted word.')
+  last = null
+  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
+  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'base: $(echo PWNED>&2)\nx' }, files)
+  expect(r.deny).toBe('model-routing: the value of `base` is not allowed. Use letters, digits and . _ / : @ + = , ~ - only, not starting with -.')
+  expect(last).toBeNull()
 })

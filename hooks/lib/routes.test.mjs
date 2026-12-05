@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultConfig, parseConfig } from './config-core.mjs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { routeFor, splitHeader, shQuote, fillRun, pickExecutor } from './routes.mjs'
 
 test('parseConfig keeps valid executors and routes, drops bad ones', () => {
@@ -36,8 +40,8 @@ test('splitHeader accepts only lowercase keys with a value', () => {
 })
 
 test('fillRun handles hyphenated keys', () => {
-  assert.deepEqual(fillRun('x {base-ref}', { 'base-ref': 'm' }), { command: "x 'm'" })
-  assert.deepEqual(fillRun('x {base-ref}', {}), { missing: 'base-ref' })
+  assert.deepEqual(fillRun('x {base-ref}', { 'base-ref': 'm' }, {}), { command: 'x m' })
+  assert.deepEqual(fillRun('x {base-ref}', {}, {}), { missing: 'base-ref' })
 })
 
 test('shQuote keeps one argument', () => {
@@ -46,10 +50,18 @@ test('shQuote keeps one argument', () => {
 })
 
 test('fillRun fills and reports the first missing key', () => {
-  assert.deepEqual(fillRun('x --base {base} {brief}', { brief: '/d/b.md' }), { missing: 'base' })
-  assert.deepEqual(fillRun('x --base {base} {brief}', { brief: '/d/b.md', base: 'main' }), {
-    command: "x --base 'main' '/d/b.md'",
+  assert.deepEqual(fillRun('x --base {base} {brief}', {}, { brief: '/d/b.md' }), { missing: 'base' })
+  assert.deepEqual(fillRun('x --base {base} {brief}', { base: 'main' }, { brief: '/d/b.md' }), {
+    command: "x --base main '/d/b.md'",
   })
+})
+
+test('fillRun never lets a header value replace brief or cwd', () => {
+  assert.deepEqual(fillRun('x {brief} {cwd}', { brief: 'evil', cwd: 'evil' }, { brief: '/b', cwd: '/c' }), { command: "x '/b' '/c'" })
+})
+
+test('fillRun ignores header values the command does not use', () => {
+  assert.deepEqual(fillRun('x {base}', { base: 'main', note: 'free text; $(rm)' }, {}), { command: 'x main' })
 })
 
 test('pickExecutor skips unavailable and undefined names', async () => {
@@ -91,28 +103,56 @@ test('pickExecutor returns name null when nothing is left', async () => {
   assert.deepEqual(r, { name: null, skipped: [{ name: 'a', reason: 'down' }] })
 })
 
-test('fillRun refuses a placeholder inside quotes, a subshell or backticks', () => {
-  const vals = { a: 'x', b: 'y' }
-  for (const run of ['x "{a}"', 'x "--p={a}"', "x '{a}'", 'x $(cat {a})', 'x `cat {a}`', 'x "$(y {a})"', 'x "a" "{a}"']) {
-    assert.deepEqual(fillRun(run, vals), { unsafe: 'a' }, run)
+const bypassTemplates = {
+  word: 'echo {base}',
+  doubleQuotes: 'echo "x {base} y"',
+  singleQuotes: "echo 'x {base} y'",
+  heredoc: 'cat <<EOF\nreview {base}\nEOF',
+  heredocDash: 'cat <<-EOF\n\treview {base}\n\tEOF',
+  ansiC: String.raw`echo $'it\'s' x '{base}'`,
+  dqInCmdSub: `echo "$(echo '"')" ') {base} '`,
+  cmdSub: 'echo $(echo {base})',
+  backticks: 'echo `echo {base}`',
+  procSub: 'cat <(echo {base})',
+  hereString: 'cat <<< {base}',
+  adjacent: 'echo a{base}b --x={base}',
+  crHash: "echo a\r#'\necho {base} '",
+  nbspHash: "echo a\u00a0#'\necho {base} '",
+  subshellHash: "(true)#'\necho {base} '",
+  arith: '(( {base} )); echo done',
+  dblBracket: '[[ {base} -eq 1 ]]; echo done',
+  let: 'let x={base}; echo done',
+  oldArith: 'echo $[ {base} ]',
+}
+const arithmetic = new Set(['arith', 'dblBracket', 'let', 'oldArith'])
+const bash = (command) => spawnSync('bash', ['-c', command], { encoding: 'utf8' })
+
+test('every bypass template refuses each payload value', () => {
+  for (const value of ['$(echo PWNED>&2)', 'a[$(echo PWNED>&2)]', "x'y", '-o/tmp/x', 'a b', 'a;b', '`id`', 'a\nb', 'café', '']) {
+    for (const [name, run] of Object.entries(bypassTemplates)) {
+      assert.deepEqual(fillRun(run, { base: value }, {}), { invalid: 'base' }, `${name} ${JSON.stringify(value)}`)
+    }
   }
 })
 
-test('fillRun still fills unquoted placeholders next to quoted text and escapes', () => {
-  assert.deepEqual(fillRun("x \"lit\" {a} 'lit' < {b} $(date)", { a: 'p', b: 'q' }), { command: "x \"lit\" 'p' 'lit' < 'q' $(date)" })
-  assert.deepEqual(fillRun('x \\" {a}', { a: 'p' }), { command: "x \\\" 'p'" })
-  assert.deepEqual(fillRun('codex exec --sandbox read-only - < {brief}', { brief: '/b.md' }), { command: "codex exec --sandbox read-only - < '/b.md'" })
+test('an allowed value runs as plain text in every non-arithmetic template', () => {
+  for (const value of ['main', 'feature/x-1.2', 'v1.0+build=2,a~b@c:d']) {
+    for (const [name, run] of Object.entries(bypassTemplates)) {
+      if (arithmetic.has(name)) continue
+      const { command } = fillRun(run, { base: value }, {})
+      assert.equal(command, run.replaceAll('{base}', value), name)
+      const p = bash(command)
+      assert.ok(!/PWNED/.test(p.stdout + p.stderr), name)
+      if (!/Hash|ansiC|dqInCmdSub/.test(name)) assert.ok(p.stdout.includes(value), `${name}: ${p.stdout}`)
+    }
+  }
 })
 
-test('fillRun refuses an escaped placeholder, quoted or not', () => {
-  assert.deepEqual(fillRun('x "\\{base}"', { base: 'm' }), { unsafe: 'base' })
-  assert.deepEqual(fillRun('x \\{base}', { base: 'm' }), { unsafe: 'base' })
-})
-
-test('fillRun copies shell comments as is and fills around them', () => {
-  assert.deepEqual(fillRun("# it's a comment\necho {base}", { base: 'm' }), { command: "# it's a comment\necho 'm'" })
-  assert.deepEqual(fillRun('echo {base} # "{x}"', { base: 'm' }), { command: `echo 'm' # "{x}"` })
-  assert.deepEqual(fillRun('echo a;# {x}\necho {base}', { base: 'm' }), { command: "echo a;# {x}\necho 'm'" })
-  assert.deepEqual(fillRun('echo a#{base}', { base: 'm' }), { command: "echo a#'m'" })
-  assert.deepEqual(fillRun('echo "# {base}"', { base: 'm' }), { unsafe: 'base' })
+test('a brief path with a space stays one word', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mr brief '))
+  const brief = join(dir, 'b 1.md').replaceAll('\\', '/')
+  writeFileSync(brief, 'hello brief')
+  const { command } = fillRun('cat {brief}', {}, { brief })
+  const p = bash(command)
+  assert.equal(p.stdout, 'hello brief', p.stderr)
 })

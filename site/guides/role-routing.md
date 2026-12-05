@@ -58,7 +58,7 @@ An executor without a `check` is available unless it failed a run in the last 30
 
 A command executor runs through the `model-routing:cli-runner` agent, which is pinned to haiku. It runs the command once and returns the output unchanged, with a last line `model-routing-exit: <code>`.
 
-The command may use placeholders in braces. Each value is put in single quotes, so a value with spaces or quotes is safe. For that reason a placeholder must be a separate unquoted word: put it outside double quotes, single quotes, `$(...)` and backticks. `< {brief}` and `--cwd {cwd}` are fine, `"--cwd={cwd}"` is refused.
+The command may use placeholders in braces. A header line value is put in the command as is, so it may use only letters, digits and `. _ / : @ + = , ~ -`, and must not start with `-`. Such a value is one word that means the same to bash anywhere in the command. Any other value is refused. `{brief}` and `{cwd}` are put in single quotes by the plugin, so write them as separate unquoted words: `< {brief}` and `--cwd {cwd}`, not `"--cwd={cwd}"`. A header line can't replace `{brief}` or `{cwd}`.
 
 | Placeholder | Value |
 | --- | --- |
@@ -98,10 +98,10 @@ When a command needs a placeholder that the prompt does not provide:
 model-routing: the <name> command needs `<key>`. Add `<key>: <value>` as the first line of the prompt and call again.
 ```
 
-When a placeholder sits inside quotes or a subshell:
+When a header line value the command uses has a character outside the allowed set:
 
 ```text
-model-routing: the <name> command uses `{<key>}` inside quotes or a subshell. Put each placeholder as a separate unquoted word.
+model-routing: the value of `<key>` is not allowed. Use letters, digits and . _ / : @ + = , ~ - only, not starting with -.
 ```
 
 When the route matched but preparing it failed, for example the brief file could not be written, the original agent is not run instead:
