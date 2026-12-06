@@ -1,5 +1,3 @@
-import { isPreset } from './presets.mjs'
-
 export const MODES = ['economy', 'balanced', 'strict', 'quality']
 
 export const DEFAULT_CONFIG = {
@@ -11,24 +9,14 @@ export const DEFAULT_CONFIG = {
   manualMode: 'quality',
   autoSwitch: false,
   showStats: true,
-  discover: true,
   redirect: {},
   fallback: [],
-  executors: {},
-  routes: {},
 }
 
-export const defaultConfig = () => ({ ...DEFAULT_CONFIG, exempt: [], redirect: {}, fallback: [], executors: {}, routes: {} })
+export const defaultConfig = () => ({ ...DEFAULT_CONFIG, exempt: [], redirect: {}, fallback: [] })
 
 const isMode = (v) => MODES.includes(v)
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const isStr = (v) => typeof v === 'string' && v !== ''
-const isExecutor = (v) =>
-  isPlainObject(v) &&
-  (v.check === undefined || typeof v.check === 'string') &&
-  (v.run === undefined || isStr(v.run)) &&
-  (isStr(v.run) || isPreset(v.preset) || (isStr(v.agent) && (v.model === undefined || typeof v.model === 'string')))
-const pickMap = (raw, keep) => (isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([, v]) => keep(v))) : {})
 
 // Never throws: anything missing, unparseable or wrongly typed falls back to the default for that field.
 export function parseConfig(text) {
@@ -49,17 +37,10 @@ export function parseConfig(text) {
     manualMode: isMode(raw.manualMode) ? raw.manualMode : mode,
     autoSwitch: typeof raw.autoSwitch === 'boolean' ? raw.autoSwitch : DEFAULT_CONFIG.autoSwitch,
     showStats: typeof raw.showStats === 'boolean' ? raw.showStats : DEFAULT_CONFIG.showStats,
-    discover: typeof raw.discover === 'boolean' ? raw.discover : DEFAULT_CONFIG.discover,
     redirect: isPlainObject(raw.redirect)
       ? Object.fromEntries(Object.entries(raw.redirect).filter(([, v]) => typeof v === 'string'))
       : {},
     fallback: Array.isArray(raw.fallback) ? [...new Set(raw.fallback.filter((x) => typeof x === 'string' && x))] : [],
-    executors: pickMap(raw.executors, isExecutor),
-    routes: Object.fromEntries(
-      Object.entries(pickMap(raw.routes, Array.isArray))
-        .map(([k, v]) => [k, v.filter(isStr)])
-        .filter(([, v]) => v.length),
-    ),
   }
 }
 
