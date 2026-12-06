@@ -316,6 +316,7 @@ const startWith = async ($: any, on: any, stdout: string) => {
   on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
   on('fs.list', async () => ({ value: [] }) as any)
   on('process.run', async () => ({ value: { exitCode: 0, stdout, stderr: '' } }) as any)
+  on('clock.after', async () => ({ value: undefined }) as any)
   await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: false })
 }
 
@@ -357,7 +358,7 @@ test('a skipped executor shows its reason and a retry; the next available one is
   const until = Date.now() + 20 * 60000
   const files: Record<string, string> = {
     [CONFIG_FILE]: '{"executors":{"codex":{"run":"x"},"grok":{"run":"y"}},"routes":{"advisor":["codex","grok","self"]}}',
-    [STATE_FILE]: JSON.stringify({ failed: { codex: until, grok: until }, checks: { codex: { ok: true, reason: '', at: 0 } }, chosen: {} }),
+    [STATE_FILE]: JSON.stringify({ failed: { codex: until, grok: until }, checks: { codex: { ok: true, reason: '', at: 0 } } }),
   }
   dataFs($, on, files)
   const ui = await mount($)
@@ -383,10 +384,10 @@ test('a stale + press does not replace an executor added since the render', asyn
   await ui.unmount()
 })
 
-test('an executor whose check has not run yet is marked with ?', async ($, on) => {
+test('an executor whose check has not run yet has no mark', async ($, on) => {
   dataFs($, on, { [CONFIG_FILE]: '{"executors":{"codex":{"run":"x","check":"c"}},"routes":{"reviewer":["codex","self"]}}' })
   const ui = await mount($)
-  expect((await ui.find({ type: 'Button', key: 'pick:reviewer:0' }))?.text).toBe('1 codex?')
+  expect((await ui.find({ type: 'Button', key: 'pick:reviewer:0' }))?.text).toBe('1 codex')
   await ui.unmount()
 })
 

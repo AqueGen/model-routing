@@ -72,7 +72,7 @@ This one appears when the dispatch had no `model`, the automatic default would h
 
 The dispatch log is `dispatches.jsonl` in `${CLAUDE_PLUGIN_DATA}`, which is `~/.claude/plugins/data/<id>/` (`<id>` is the plugin identifier with every character other than a letter, digit, `_` or `-` replaced by `-`). It is kept across plugin updates, pruned to 30 days, and Claude Code deletes the directory when you uninstall the plugin from its last install place (`claude plugin uninstall --keep-data` keeps it). Delete it, and `dispatches-legacy.jsonl` if present, any time to reset the stats.
 
-`routing-state.json` (check results, failed runs and the executor last used per role) and the `briefs/` directory (prompt files for [role routing](/guides/role-routing), deleted after 7 days) live there too.
+`routing-state.json` (check results and failed runs; up to 0.23 also the executor last used per role, which is no longer written) and the `briefs/` directory (prompt files for [role routing](/guides/role-routing), deleted after 7 days) live there too.
 
 `config.json` lives in the same directory and is deleted with it when you uninstall the plugin.
 

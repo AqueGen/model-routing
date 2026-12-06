@@ -18,7 +18,7 @@ function fakeFs(files = {}) {
   }
 }
 
-const empty = { checks: {}, failed: {}, chosen: {} }
+const empty = { checks: {}, failed: {} }
 const F = '/d/routing-state.json'
 
 test('missing file gives the empty state', async () => {
@@ -48,12 +48,12 @@ test('two racing updates both land', async () => {
   const fs = fakeFs()
   const ok = await Promise.all([
     updateState(fs, F, (s) => ({ ...s, failed: { ...s.failed, a: 1 } }), async () => {}),
-    updateState(fs, F, (s) => ({ ...s, chosen: { ...s.chosen, r: { name: 'b', note: '' } } }), async () => {}),
+    updateState(fs, F, (s) => ({ ...s, checks: { ...s.checks, b: { ok: true, reason: '', at: 1 } } }), async () => {}),
   ])
   assert.deepEqual(ok, [true, true])
   const s = await readState(fs, F)
   assert.equal(s.failed.a, 1)
-  assert.equal(s.chosen.r.name, 'b')
+  assert.equal(s.checks.b.ok, true)
 })
 
 test('five lost races return false', async () => {

@@ -1,13 +1,13 @@
 const CHECK_TTL_MS = 5 * 60000
 
-const emptyState = () => ({ checks: {}, failed: {}, chosen: {} })
+const emptyState = () => ({ checks: {}, failed: {} })
 
 function parseState(text) {
   try {
     const raw = JSON.parse(text.replace(/^﻿/, ''))
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyState()
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
-    return { checks: obj(raw.checks), failed: obj(raw.failed), chosen: obj(raw.chosen) }
+    return { checks: obj(raw.checks), failed: obj(raw.failed) }
   } catch {
     return emptyState()
   }

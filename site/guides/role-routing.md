@@ -4,6 +4,16 @@ Role routing sends a dispatch of one agent type to an executor you choose: anoth
 
 It is an option for people who run other tools next to Claude. If you do not, skip this page.
 
+## Set it up
+
+1. Do nothing, and Claude Code does every role. The band shows no role lines.
+2. Add a tool. If `codex`, `gemini` or `grok` is on your PATH, the band shows a `+ <name>` button: a press adds the tool to the routes of its roles, after `claude`. For any other tool, or to change a command, edit `config.json` (see [Example](#example) and [Presets and found tools](#presets-and-found-tools)).
+3. Set the order. Each role line shows its executors as numbered buttons; a press moves one to place 1. The first executor that is available runs, so `[1 codex] [2 claude]` means Codex while it can, Claude after that.
+4. Give a tool a `check` if it has limits. Without one, the tool is tried until a run fails. With one, the plugin asks the check first and goes to the next executor when it fails, so no call is spent on a tool that is out of limits.
+5. Tell Claude to call the roles (see [Tell Claude to use the roles](#tell-claude-to-use-the-roles)).
+
+When a tool fails during a run, for example because its limits ran out mid-call, the reply ends with a line that tells Claude to call the role again; that call goes to the next executor (see [A failed run](#a-failed-run)).
+
 ## How it works
 
 You define executors and routes in [`config.json`](/guides/configuration):
@@ -130,7 +140,14 @@ model-routing: routing <role> failed (<error>). Nothing ran. Tell the user, or c
 
 ## A failed run
 
-If the command exits with a non-zero code, the executor is skipped for 30 minutes. The next call of the role goes to the next executor in the chain. A line tells you:
+If the command exits with a non-zero code, the executor is skipped for 30 minutes, and the next call of the role goes to the next executor in the chain. The output the runner returns ends with a line for Claude, just before the exit line:
+
+```text
+model-routing: <name> failed and is skipped for 30 minutes. Call <agent> again now with the same prompt: the next executor in the route (<next>) runs.
+model-routing-exit: <code>
+```
+
+So the same request is answered by the next executor at once, for example Claude when Codex ran out of limits during a review. When the failed executor is the last one in the route, the line says `model-routing: <name> failed and the route of <role> has no other executor. Tell the user.` A second line tells you:
 
 ```text
 model-routing: <name> failed; the next call of this role goes to the next executor for 30 minutes.

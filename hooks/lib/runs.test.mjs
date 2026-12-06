@@ -17,6 +17,16 @@ test("start runs the command detached and wait returns its output and exit code"
   assert.equal(bash(wait), "out\nerr\nmodel-routing-exit: 3\n");
 });
 
+test("a failed run prints the fail note before the exit line; a good run does not", () => {
+  const failNote = "model-routing: x failed. Call it's role again.";
+  const bad = runnerCommands("echo out; exit 2", fresh("f1"), { failNote });
+  bash(bad.start);
+  assert.equal(bash(bad.wait), `out\n\n${failNote}\nmodel-routing-exit: 2\n`);
+  const good = runnerCommands("echo out", fresh("f2"), { failNote });
+  bash(good.start);
+  assert.equal(bash(good.wait), "out\nmodel-routing-exit: 0\n");
+});
+
 test("the start command carries the command, and neither command uses substitution", () => {
   const { start, wait } = runnerCommands("codex exec - < 'C:/b.md'", "C:/d/runs/r");
   assert.ok(start.includes("\ncodex exec - < 'C:/b.md'\n"));

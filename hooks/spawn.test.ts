@@ -237,7 +237,7 @@ test('a failing check falls to self and the state says why', async ($, on) => {
   const r = await spawn($, on, { subagentType: 'model-routing:reviewer' }, files)
   expect(r.deny).toBeUndefined()
   expect(last.subagentType).toBe('model-routing:reviewer')
-  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'self', note: 'codex 5h 95%' })
+  expect(JSON.parse(files[`${DATA}/routing-state.json`]).checks.codex).toMatchObject({ ok: false, reason: '5h 95%' })
 })
 
 test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, on) => {
@@ -253,7 +253,7 @@ test('a CLI executor becomes a haiku cli-runner with the brief file', async ($, 
   expect(last.prompt).toContain(`nohup bash '${DATA}/runs/tu1.sh'`)
   expect(last.prompt).toContain('\nwait:\n')
   expect(files[`${DATA}/briefs/tu1.md`]).toBe('review it')
-  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'codex', note: '5h 10%' })
+  expect(last.prompt).toContain('model-routing: codex failed and the route of reviewer has no other executor. Tell the user.')
 })
 
 test('the haiku cli-runner passes every mode', async ($, on) => {
@@ -285,16 +285,7 @@ test('isOn false turns routing off', async ($, on) => {
   expect(last.subagentType).toBe('model-routing:reviewer')
 })
 
-const stateOf = (s: object) => ({ checks: {}, failed: {}, chosen: {}, ...s })
-
-test('a refused call leaves the chosen executor unchanged', async ($, on) => {
-  checkRun(0, '')(on)
-  const files = routed(`"executors":{${codex}},"routes":{"reviewer":["codex"]}`)
-  files[`${DATA}/routing-state.json`] = JSON.stringify(stateOf({ chosen: { reviewer: { name: 'self', note: '' } } }))
-  const r = await spawn($, on, { subagentType: 'model-routing:reviewer', prompt: 'no header' }, files)
-  expect(r.deny).toMatch(/needs `base`/)
-  expect(JSON.parse(files[`${DATA}/routing-state.json`]).chosen.reviewer).toEqual({ name: 'self', note: '' })
-})
+const stateOf = (s: object) => ({ checks: {}, failed: {}, ...s })
 
 test('an agent executor without model drops the caller model and passes strict', async ($, on) => {
   const files = routed('"mode":"strict","executors":{"rev":{"agent":"model-routing:reviewer"}},"routes":{"task-reviewer":["rev"]}')

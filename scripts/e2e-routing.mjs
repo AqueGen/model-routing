@@ -50,7 +50,7 @@ const scenarios = [
     name: "failed-run",
     config: { executors: { failer: { run: "echo boom; exit 3" }, echo }, routes: { "model-routing:advisor": ["failer", "echo"] } },
     prompt: "x",
-    expect: (r) => /model-routing-exit: 3/.test(r),
+    expect: (r) => /model-routing-exit: 3/.test(r) && r.includes("failer failed and is skipped for 30 minutes. Call model-routing:advisor again now with the same prompt: the next executor in the route (echo) runs."),
     then: { prompt: "x", expect: (r) => /FROM-ECHO/.test(r) },
   },
   {

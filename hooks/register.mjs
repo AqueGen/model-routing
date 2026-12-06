@@ -135,7 +135,6 @@ async function routeRole($, e, config, role) {
   const file = `${dir}/routing-state.json`
   const sleep = (ms) => $.clock.sleep(ms)
   const state = await readState(fs, file)
-  const reasons = {}
   const executors = Object.fromEntries(Object.entries(config.executors).map(([k, v]) => [k, resolveExecutor(v)]))
   const available = async (name) => {
     const ex = executors[name]
@@ -149,7 +148,6 @@ async function routeRole($, e, config, role) {
       sleep,
       timeoutMs: 60000,
     })
-    reasons[name] = a.reason
     return a
   }
   const picked = await pickExecutor({ chain: config.routes[role], executors, available })
@@ -157,14 +155,11 @@ async function routeRole($, e, config, role) {
     const list = picked.skipped.map((s) => `${s.name}: ${s.reason}`).join('; ')
     return { deny: `model-routing: no executor is available for ${role}. ${list}. Nothing ran. Tell the user, or call again after the limits reset.` }
   }
-  const first = picked.skipped[0]
-  const note = first ? `${first.name} ${first.reason}` : (reasons[picked.name] ?? '')
-  const save = () => updateState(fs, file, (s) => ({ ...s, chosen: { ...s.chosen, [role]: { name: picked.name, note } } }), sleep)
   const ex = picked.executor
-  if (ex === 'self') return { event: e, save }
+  if (ex === 'self') return { event: e }
   if (ex.agent) {
     const { model: _caller, ...rest } = e
-    return { event: { ...rest, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) }, save }
+    return { event: { ...rest, subagentType: ex.agent, ...(ex.model ? { model: ex.model } : {}) } }
   }
   const id = String(e.tool_use_id ?? Date.now()).replace(/[^A-Za-z0-9_-]/g, '_')
   const briefFile = `${dir}/briefs/${id}.md`
@@ -178,7 +173,12 @@ async function routeRole($, e, config, role) {
   }
   await $.fs.write(briefFile, body)
   const base = `${dir}/runs/${id}`
-  const cmds = runnerCommands(filled.command, base)
+  const chain = config.routes[role]
+  const after = chain[chain.indexOf(picked.name) + 1]
+  const failNote = after
+    ? `model-routing: ${picked.name} failed and is skipped for 30 minutes. Call ${e.subagentType} again now with the same prompt: the next executor in the route (${after === 'self' ? 'claude' : after}) runs.`
+    : `model-routing: ${picked.name} failed and the route of ${role} has no other executor. Tell the user.`
+  const cmds = runnerCommands(filled.command, base, { failNote })
   const prompt = [
     `model-routing-executor: ${picked.name}`,
     `Use the Bash tool in the foreground (timeout 600000, never run_in_background). Run the start command once, as one Bash call. If it prints a line \`model-routing-exit: <code>\`, reply with its output unchanged and stop. Otherwise run the wait command; while its whole output is \`${STILL_RUNNING}\`, run the wait command again, at most ${MAX_WAITS} times in all. Reply with the last wait output unchanged; it ends with \`model-routing-exit: <code>\`.`,
@@ -187,7 +187,7 @@ async function routeRole($, e, config, role) {
     'wait:',
     cmds.wait,
   ].join('\n')
-  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt }, save }
+  return { event: { ...e, subagentType: 'model-routing:cli-runner', model: 'haiku', prompt } }
 }
 
 async function cleanBriefs($, dir) {
@@ -213,7 +213,6 @@ export function register(on) {
     let e = e0
     let input = e
     let config = defaultConfig()
-    let save = null
     try {
       config = await readConfig($)
       const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
@@ -222,7 +221,7 @@ export function register(on) {
         try {
           const r = await routeSpawn($, e, config)
           if (r?.deny) return { deny: r.deny }
-          if (r?.event) { e = input = r.event; save = r.save }
+          if (r?.event) e = input = r.event
         } catch (err) {
           try { $.ui.log(`model-routing: routing skipped: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
         }
@@ -249,7 +248,6 @@ export function register(on) {
         envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
       })
       if (deny) return { deny }
-      if (save) { try { await save() } catch {} }
       const model = defaultModelFor({ ...e, source, userPins: pins, env })
       if (model) input = { ...e, model }
     } catch { input = e }
@@ -325,9 +323,13 @@ export function register(on) {
     try {
       if ((await readConfig($)).discover) {
         const probe = Object.entries(PRESETS).map(([n, p]) => `command -v ${p.bin} >/dev/null 2>&1 && echo ${n}`).join('; ')
-        const { stdout } = await $.process.run(['bash', '-c', `${probe}; true`], { timeoutMs: 10000 })
-        found = String(stdout ?? '').split('\n').map((s) => s.trim()).filter(isPreset)
-        refresh($)
+        $.clock.after(0, async () => {
+          try {
+            const { stdout } = await $.process.run(['bash', '-c', `${probe}; true`], { timeoutMs: 10000 })
+            found = String(stdout ?? '').split('\n').map((s) => s.trim()).filter(isPreset)
+            refresh($)
+          } catch {}
+        })
       }
     } catch {}
     return next(e)
@@ -380,7 +382,7 @@ export function register(on) {
     const offers = config.discover ? missingPresets(config, found) : []
     let roles = null
     if (keys.length || offers.length) {
-      let state = { chosen: {}, failed: {}, checks: {} }
+      let state = { failed: {}, checks: {} }
       let stateFile = null
       try {
         const dir = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA?.replaceAll('\\', '/').replace(/\/+$/, '')
@@ -417,7 +419,6 @@ export function register(on) {
           const a = availability(state, n, now)
           return a && !a.ok ? a.reason : null
         }
-        const unchecked = (n) => n !== 'self' && !availability(state, n, now) && !!resolveExecutor(config.executors[n])?.check
         const width = Math.max(...keys.map((k) => k.slice(k.lastIndexOf(':') + 1).length))
         const rows = keys.map((k) => {
           const chain = config.routes[k]
@@ -429,7 +430,7 @@ export function register(on) {
               dim(`${label}  `),
               ...chain.flatMap((n, i) => {
                 const skip = skipOf(n)
-                const mark = skip ? ` (${clip(skip)})` : unchecked(n) ? '?' : ''
+                const mark = skip ? ` (${clip(skip)})` : ''
                 const btn = toggle(`pick:${k}:${i}`, `${i + 1} ${shown(n)}${mark}`, i === runs, (cfg) => {
                   const cur = cfg.routes[k]
                   const at = cur?.indexOf(n) ?? -1
