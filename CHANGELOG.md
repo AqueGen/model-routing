@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.24.0](https://github.com/AqueGen/model-routing/compare/v0.23.0...v0.24.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* `executors`, `routes` and `discover` in config.json are ignored, and the model-routing:advisor and model-routing:cli-runner agents are gone. Choose which tool runs a review or an opinion in your own setup (CLAUDE.md, your own scripts). routing-state.json, briefs/ and runs/ in the plugin data folder are no longer used and can be deleted.
+
+### Features
+
+* remove role routing ([#95](https://github.com/AqueGen/model-routing/issues/95)) ([39d3149](https://github.com/AqueGen/model-routing/commit/39d3149e4b1cabf0df46e37a8c1485611eed0f71))
+
 ## [0.23.0](https://github.com/AqueGen/model-routing/compare/v0.22.0...v0.23.0) (2026-12-06)
 
 
