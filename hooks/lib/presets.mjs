@@ -42,17 +42,20 @@ export function addPreset(config, name) {
 const LAUNCHERS = ['node', 'npx', 'bash', 'sh', 'cmd', 'pwsh', 'powershell', 'env', 'timeout', 'nohup']
 const tokens = (command) => command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
 const unquote = (word) => word.replace(/^["']|["']$/g, '')
-const program = (word) => word.split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|mjs|js)$/i, '').toLowerCase()
+const program = (word) => word.split(/[\\/]/).pop().replace(/(.)@[^@]*$/, '$1').replace(/\.(exe|cmd|bat|mjs|js)$/i, '').toLowerCase()
 
 // The program a command starts: its first word, or what a launcher (node, bash -c, cmd /c, timeout, env) runs.
 function startsBin(command, bin) {
   let launched = false
+  let prev = ''
   for (const word of tokens(command)) {
     const raw = unquote(word)
+    const flag = prev
+    prev = raw
     if (/^\w+=/.test(raw) || (launched && /^(-|\/[a-z]$|\d+$)/i.test(raw))) continue
+    if (launched && /^(-l?c|\/[ck]|-command)$/i.test(flag)) return startsBin(raw, bin)
     const p = program(raw)
     if (p === bin || p.startsWith(`${bin}-`)) return true
-    if (launched && /\s/.test(raw)) return startsBin(raw, bin)
     if (!LAUNCHERS.includes(p)) return false
     launched = true
   }

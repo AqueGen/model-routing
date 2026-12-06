@@ -26,6 +26,7 @@ const isStr = (v) => typeof v === 'string' && v !== ''
 const isExecutor = (v) =>
   isPlainObject(v) &&
   (v.check === undefined || typeof v.check === 'string') &&
+  (v.run === undefined || isStr(v.run)) &&
   (isStr(v.run) || isPreset(v.preset) || (isStr(v.agent) && (v.model === undefined || typeof v.model === 'string')))
 const pickMap = (raw, keep) => (isPlainObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([, v]) => keep(v))) : {})
 

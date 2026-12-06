@@ -88,8 +88,26 @@ test("missingPresets hides an offer only when a command starts that tool", () =>
     "FOO=1 codex exec",
     "env FOO=1 codex exec",
     "node C:/x/codex-companion.mjs review",
+    "npx -y @openai/codex@latest exec",
+    "npx codex@0.5.1 exec",
+    'cmd /s /c "codex exec"',
+    'pwsh -Command "codex exec"',
   ]) assert.equal(offered(run), false, run);
-  for (const run of ["echo codex", "grep codex log.txt", "node build.mjs codex", "cat {brief}"]) assert.equal(offered(run), true, run);
+  for (const run of [
+    "echo codex",
+    "grep codex log.txt",
+    "node build.mjs codex",
+    "cat {brief}",
+    'node --title "codex runner" build.mjs',
+    'bash -c "echo codex"',
+    "",
+    '"',
+    "bash -c",
+  ]) assert.equal(offered(run), true, run);
+});
+
+test("parseConfig drops an executor whose run is not a string", () => {
+  assert.deepEqual(parseConfig('{"executors":{"a":{"preset":"codex","run":5}}}').executors, {});
 });
 
 test("addPreset never touches a route of another plugin with the same role name", () => {
