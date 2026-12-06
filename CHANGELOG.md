@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.23.0](https://github.com/AqueGen/model-routing/compare/v0.22.0...v0.23.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* the single role button that rotated the route on each press is replaced by one numbered button per executor; a press moves that executor to place 1. Approved by the owner on 2026-12-06. Routes in config.json need no change.
+
+### Features
+
+* numbered executor buttons per role, e2e routing script ([#90](https://github.com/AqueGen/model-routing/issues/90)) ([4f12eda](https://github.com/AqueGen/model-routing/commit/4f12edaa7303a26811c3bd0f217841073647705e))
+
+
+### Bug Fixes
+
+* offer detection sees quoted program paths and launcher wrappers ([#93](https://github.com/AqueGen/model-routing/issues/93)) ([f005b57](https://github.com/AqueGen/model-routing/commit/f005b579361326fe21ad673b342095f039a4062e))
+
 ## [0.22.0](https://github.com/AqueGen/model-routing/compare/v0.21.2...v0.22.0) (2026-12-05)
 
 
