@@ -39,17 +39,25 @@ export function addPreset(config, name) {
   return { ...config, executors: { ...config.executors, [name]: { preset: name } }, routes }
 }
 
-const program = (word) => (word ?? '').replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|mjs|js)$/i, '').toLowerCase()
+const LAUNCHERS = ['node', 'npx', 'bash', 'sh', 'cmd', 'pwsh', 'powershell', 'env', 'timeout', 'nohup']
+const tokens = (command) => command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
+const unquote = (word) => word.replace(/^["']|["']$/g, '')
+const program = (word) => word.split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|mjs|js)$/i, '').toLowerCase()
 
-// The program a command starts: its first word, or the script a node/npx/bash first word runs.
-function runsBin(ex, bin) {
-  const words = (resolveExecutor(ex)?.run ?? '').trim().split(/\s+/)
-  const first = program(words[0])
-  if (first === bin) return true
-  if (!['node', 'npx', 'bash', 'sh'].includes(first)) return false
-  const script = program(words.slice(1).find((w) => !w.startsWith('-')))
-  return script === bin || script.startsWith(`${bin}-`)
+// The program a command starts: its first word, or what a launcher (node, bash -c, cmd /c, timeout, env) runs.
+function startsBin(command, bin) {
+  let launched = false
+  for (const word of tokens(command)) {
+    const raw = unquote(word)
+    if (/^\w+=/.test(raw) || (launched && /^(-|\/[a-z]$|\d+$)/i.test(raw))) continue
+    const p = program(raw)
+    if (p === bin || p.startsWith(`${bin}-`)) return true
+    if (launched && /\s/.test(raw)) return startsBin(raw, bin)
+    if (!LAUNCHERS.includes(p)) return false
+    launched = true
+  }
+  return false
 }
 
 export const missingPresets = (config, found) =>
-  found.filter((n) => isPreset(n) && !Object.hasOwn(config.executors, n) && !Object.values(config.executors).some((ex) => runsBin(ex, PRESETS[n].bin)))
+  found.filter((n) => isPreset(n) && !Object.hasOwn(config.executors, n) && !Object.values(config.executors).some((ex) => startsBin(resolveExecutor(ex)?.run ?? '', PRESETS[n].bin)))
