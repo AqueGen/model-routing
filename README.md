@@ -45,14 +45,12 @@ More options and requirements: [install guide](https://aquegen.github.io/model-r
 | `implementer` | sonnet | medium | Implement one well-defined task from an approved plan. `model=opus` only for security, money, data migrations or concurrency, or a retry. |
 | `reviewer` | opus | high | Review a diff for correctness bugs, ranked by severity. |
 | `task-reviewer` | sonnet | high | Per-task reviews and scoped re-reviews inside a plan loop. |
-| `advisor` | sonnet | medium | Gives an opinion on a brief: a design question, a trade-off, a second look at a plan. Read-only. |
-| `cli-runner` | haiku | low | Runs one shell command for a [role routing](https://aquegen.github.io/model-routing/guides/role-routing) executor and returns its output with the exit code. Not for direct dispatch. |
 
 ## Documentation
 
 - [Getting started](https://aquegen.github.io/model-routing/get-started/getting-started) and [usage](https://aquegen.github.io/model-routing/get-started/usage)
 - [How it works](https://aquegen.github.io/model-routing/how-it-works/), [why each choice](https://aquegen.github.io/model-routing/how-it-works/why-each-choice), [model tiers and effort ladder](https://aquegen.github.io/model-routing/how-it-works/model-tiers)
-- [Recommended settings](https://aquegen.github.io/model-routing/guides/recommended-settings), [overriding pins](https://aquegen.github.io/model-routing/guides/overriding-pins), [configuration](https://aquegen.github.io/model-routing/guides/configuration) (`config.json` options and the automatic sonnet/haiku default for bare dispatches), [routing modes](https://aquegen.github.io/model-routing/guides/routing-modes), [role routing](https://aquegen.github.io/model-routing/guides/role-routing), [staying up to date](https://aquegen.github.io/model-routing/guides/staying-up-to-date)
+- [Recommended settings](https://aquegen.github.io/model-routing/guides/recommended-settings), [overriding pins](https://aquegen.github.io/model-routing/guides/overriding-pins), [configuration](https://aquegen.github.io/model-routing/guides/configuration) (`config.json` options and the automatic sonnet/haiku default for bare dispatches), [routing modes](https://aquegen.github.io/model-routing/guides/routing-modes), [staying up to date](https://aquegen.github.io/model-routing/guides/staying-up-to-date)
 - Live cost line above the prompt, e.g. `model-routing: 4 haiku, 2 sonnet - API $0.02 vs $0.18 at parent` (a Claude Code mod, tested on 2.1.330): [how it works](https://aquegen.github.io/model-routing/how-it-works/)
 - [Dispatch counter and `/model-routing:stats`](https://aquegen.github.io/model-routing/reference/dispatch-counter), [environment variables](https://aquegen.github.io/model-routing/reference/environment-variables)
 - [Evals](evals/README.md) and [evidence files](evals/evidence/README.md)

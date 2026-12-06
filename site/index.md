@@ -23,8 +23,6 @@ model-routing picks the agent, model and effort for each subagent dispatch that 
 | `implementer` | <TierMark tier="sonnet" /> | medium | One task from a plan, multi-file work included; `model=opus` only for security, money, migrations, concurrency or a retry |
 | `reviewer` | <TierMark tier="opus" /> | high | Final, whole-branch, high-risk and pre-PR review |
 | `task-reviewer` | <TierMark tier="sonnet" /> | high | Per-task reviews inside a plan loop (Superpowers SDD) |
-| `advisor` | <TierMark tier="sonnet" /> | medium | Read-only opinion on a design question, trade-off or plan |
-| `cli-runner` | <TierMark tier="haiku" /> | low | Runs one shell command for a role routing executor; not for direct dispatch |
 | `test-runner` | <TierMark tier="haiku" /> | low | Run tests, builds and linters, report failures compactly |
 | `e2e-runner` | <TierMark tier="sonnet" /> | medium | Playwright and E2E scenarios, failure interpretation |
 

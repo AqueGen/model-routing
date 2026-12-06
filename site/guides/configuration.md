@@ -18,19 +18,16 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |
-| `isOn` | `true` or `false` | `true` | The power switch. `false` turns every mode check, the bare-dispatch refusal and role routing off. The band `on` / `off` button sets it. |
+| `isOn` | `true` or `false` | `true` | The power switch. `false` turns every mode check and the bare-dispatch refusal off. The band `on` / `off` button sets it. |
 | `mode` | `"economy"`, `"balanced"`, `"strict"` or `"quality"` | `"quality"` | The active [routing mode](/guides/routing-modes). The band mode buttons set it. |
 | `manualMode` | same as `mode` | the value of `mode` | The mode you picked yourself; `autoSwitch` never goes below it. |
 | `autoSwitch` | `true` or `false` | `false` | Tightens the mode to `economy` from 80% and `strict` from 90% of the weekly limit, see [Auto-switch](/guides/routing-modes#auto-switch). The band `auto` button sets it. |
 | `showStats` | `true` or `false` | `true` | Show the Claude 5h and week figures in the band. |
-| `discover` | `true` or `false` | `true` | Offer `+ codex`, `+ grok`, `+ gemini` in the band when the tool is on PATH and not yet an executor. See [role routing](/guides/role-routing#presets-and-found-tools). |
 | `aboveSession` | `"warn"` or `"off"` | `"warn"` | `"off"` hides the `above session` part of the cost line and the [above-session notice](#the-hook-notices). |
 | `bareDispatch` | `"warn"`, `"deny"` or `"off"` | `"warn"` | `"warn"` keeps the [bare-dispatch advice](#the-hook-notices). A `general-purpose` or `Explore` dispatch that passes no `model` while the session model is above sonnet (above haiku for `Explore`) is refused, judged as the call was written and before the automatic default applies, when the value is not `"off"` and either the routing mode is not `quality` or the value is `"deny"`. In `balanced`, `economy` and `strict` the refusal also says opus needs an `[opus: ...]` tag; in `quality` only `"deny"` refuses. `"off"` silences the advice and the refusal. It is skipped when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, when `CLAUDE_CODE_SUBAGENT_MODEL` names another model, and for `exempt` agents. |
 | `exempt` | list of agent type names | `[]` | Agents left out of the above-session notice, the cost line's `above session` part and the bare-dispatch advice and refusal. |
 | `redirect` | object, agent type to agent type | `{}` | Rewrites the agent type of a dispatch to the target, see [Redirect](/guides/routing-modes#redirect). |
 | `fallback` | list of agent types | `[]` | Agents named in opus refusals as alternatives, see [Fallback agents](/guides/routing-modes#fallback-agents). |
-| `executors` | object, name to `{ "agent", "model" }` or `{ "run" }`, each with an optional `check` | `{}` | Where a routed role can run: an agent, or a shell command. See [Role routing](/guides/role-routing). |
-| `routes` | object, agent type to list of executor names | `{}` | Sends dispatches of an agent type to the first available executor in the list; `self` runs the dispatch as written. Role routing is off while this is empty. See [Role routing](/guides/role-routing). |
 
 An `exempt` or `redirect` entry without a colon matches the agent's name after the last colon, so `reviewer` matches `reviewer` and `model-routing:reviewer`. An entry with a colon matches only that exact agent type, so `other-plugin:reviewer` does not match `model-routing:reviewer`. With a non-empty `exempt` the cost line cannot always see an agent's type, so an agent it cannot name is not excluded.
 
@@ -54,7 +51,7 @@ It counts subagents by the model that answered, prices each response at API list
 
 ## The hook notices
 
-After every `Agent` or `Task` dispatch the dispatch counter hook (PostToolUse) can print one of two lines. `aboveSession: "off"` silences the first and `bareDispatch` other than `"warn"` silences the second; `exempt` agents get neither. Both are emitted as JSON carrying the text in `systemMessage` and `additionalContext`. A third line, about a failed role-routing run, is described in [Dispatch counter](/reference/dispatch-counter#failed-role-routing-runs).
+After every `Agent` or `Task` dispatch the dispatch counter hook (PostToolUse) can print one of two lines. `aboveSession: "off"` silences the first and `bareDispatch` other than `"warn"` silences the second; `exempt` agents get neither. Both are emitted as JSON carrying the text in `systemMessage` and `additionalContext`.
 
 ```text
 model-routing: <agent> ran on <model>, above the session model <session model>. This may cost more than planned.
@@ -72,7 +69,7 @@ This one appears when the dispatch had no `model`, the automatic default would h
 
 The dispatch log is `dispatches.jsonl` in `${CLAUDE_PLUGIN_DATA}`, which is `~/.claude/plugins/data/<id>/` (`<id>` is the plugin identifier with every character other than a letter, digit, `_` or `-` replaced by `-`). It is kept across plugin updates, pruned to 30 days, and Claude Code deletes the directory when you uninstall the plugin from its last install place (`claude plugin uninstall --keep-data` keeps it). Delete it, and `dispatches-legacy.jsonl` if present, any time to reset the stats.
 
-`routing-state.json` (check results, failed runs and the executor last used per role) and the `briefs/` directory (prompt files for [role routing](/guides/role-routing), deleted after 7 days) live there too.
+Role routing (0.21 to 0.23) was removed in 0.24: `executors`, `routes` and `discover` in `config.json` are ignored, and `routing-state.json`, `briefs/` and `runs/` are no longer used. You can delete them. The `model-routing:advisor` and `model-routing:cli-runner` agents are gone too; a dispatch of `model-routing:advisor` now fails as an unknown agent type, so point it at another agent, for example with `redirect`.
 
 `config.json` lives in the same directory and is deleted with it when you uninstall the plugin.
 
