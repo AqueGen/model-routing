@@ -75,6 +75,41 @@ test("addPreset appends to the route the dispatch would use and keeps its order"
   assert.deepEqual(missingPresets(c, ["codex", "grok", "x"]), ["grok"]);
 });
 
+test("missingPresets hides an offer only when a command starts that tool", () => {
+  const offered = (run) => missingPresets({ executors: { mine: { run } }, routes: {} }, ["codex"]).length === 1;
+  for (const run of [
+    "codex exec -",
+    '"C:/Program Files/codex/codex.exe" exec -',
+    "codex.cmd exec",
+    "npx -y @openai/codex exec",
+    'bash -c "codex exec -"',
+    "cmd /c codex exec",
+    "timeout 300 codex exec",
+    "FOO=1 codex exec",
+    "env FOO=1 codex exec",
+    "node C:/x/codex-companion.mjs review",
+    "npx -y @openai/codex@latest exec",
+    "npx codex@0.5.1 exec",
+    'cmd /s /c "codex exec"',
+    'pwsh -Command "codex exec"',
+  ]) assert.equal(offered(run), false, run);
+  for (const run of [
+    "echo codex",
+    "grep codex log.txt",
+    "node build.mjs codex",
+    "cat {brief}",
+    'node --title "codex runner" build.mjs',
+    'bash -c "echo codex"',
+    "",
+    '"',
+    "bash -c",
+  ]) assert.equal(offered(run), true, run);
+});
+
+test("parseConfig drops an executor whose run is not a string", () => {
+  assert.deepEqual(parseConfig('{"executors":{"a":{"preset":"codex","run":5}}}').executors, {});
+});
+
 test("addPreset never touches a route of another plugin with the same role name", () => {
   const c = addPreset({ executors: {}, routes: { "other:reviewer": ["self"] } }, "codex");
   assert.deepEqual(c.routes["other:reviewer"], ["self"]);
