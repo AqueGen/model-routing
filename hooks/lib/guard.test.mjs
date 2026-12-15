@@ -61,6 +61,19 @@ test('reviewer needs [final] in economy and strict only', () => {
   assert.match(rv('review', { mode: 'strict' }, 'other:reviewer'), /\[final\]/)
 })
 
+test('reviewer accepts an opus reason tag instead of [final]', () => {
+  assert.equal(rv('[opus: database migration review] x', { mode: 'economy' }), null)
+  assert.equal(rv('[opus: migrations] x', { mode: 'strict' }), null)
+  assert.match(rv('[opus: concurrency] x', { mode: 'strict' }), /\[final\]/)
+})
+
+test('a reason tag may carry extra words or a plural', () => {
+  assert.equal(gp('[opus: concurrency in migration run loops] x', { mode: 'economy' }), null)
+  assert.equal(gp('[opus: migrations] x', { mode: 'strict' }), null)
+  assert.match(gp('[opus: database review] x', { mode: 'economy' }), /needs a stated reason/)
+  assert.match(gp('[opus: moneyball] x', { mode: 'economy' }), /needs a stated reason/)
+})
+
 test('a reviewer on a lower model than the session is refused outside quality', () => {
   const run = (mode) => tagDecision({ agent: 'model-routing:reviewer', model: 'sonnet', text: 'x [final]', session: 'claude-opus-5-5', config: cfg({ mode }) })
   assert.match(run('balanced'), /below its opus pin/)
