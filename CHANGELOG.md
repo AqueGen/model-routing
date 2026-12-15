@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/AqueGen/model-routing/compare/v0.24.0...v0.24.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* reviewer accepts an opus reason tag, reason tags allow extra words ([#97](https://github.com/AqueGen/model-routing/issues/97)) ([277b991](https://github.com/AqueGen/model-routing/commit/277b991d79124ab85cd7aab579bb714aae18dafd))
+
 ## [0.24.0](https://github.com/AqueGen/model-routing/compare/v0.23.0...v0.24.0) (2026-12-06)
 
 
