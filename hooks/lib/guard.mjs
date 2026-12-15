@@ -2,8 +2,8 @@ import { bareDispatchAdvice, bareDispatchText } from './bare-dispatch.mjs'
 import { tierOf } from './tiers.mjs'
 
 const bare = (s) => s.slice(s.lastIndexOf(':') + 1)
-const OPUS_REASON = /\[opus:\s*(asked|retry|security|money|migration|concurrency)\]/i
-const STRICT_REASON = /\[opus:\s*(security|money|migration)\]/i
+const OPUS_REASON = /\[opus:[^\]]*\b(asked|retry|security|money|migrations?|concurrency)\b[^\]]*\]/i
+const STRICT_REASON = /\[opus:[^\]]*\b(security|money|migrations?)\b[^\]]*\]/i
 const FINAL_REVIEW = /\[final\]/i
 const OFF = 'Change the routing mode or turn routing off with the buttons above the prompt.'
 
@@ -62,8 +62,9 @@ export function tagDecision({ agent, model = '', text, config, session = null, e
       return `model-routing: ${agent} with model=${m} in routing mode '${mode}' needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet.${handTo} ${OFF}`
     }
   }
-  if ((mode === 'economy' || mode === 'strict') && isPlugin(agent, 'reviewer') && !FINAL_REVIEW.test(text)) {
-    return `model-routing: routing mode '${mode}': ${agent} (opus) is for final branch reviews only - add [final] to the description, or use model-routing:task-reviewer for a per-task review. ${OFF}`
+  const reviewerReason = mode === 'strict' ? STRICT_REASON : OPUS_REASON
+  if ((mode === 'economy' || mode === 'strict') && isPlugin(agent, 'reviewer') && !FINAL_REVIEW.test(text) && !reviewerReason.test(text)) {
+    return `model-routing: routing mode '${mode}': ${agent} (opus) is for final branch reviews only - add [final] or an [opus: <reason>] tag to the description, or use model-routing:task-reviewer for a per-task review. ${OFF}`
   }
   return null
 }
