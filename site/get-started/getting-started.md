@@ -6,7 +6,7 @@
    plan offers). The plugin never changes it - the main session is where
    planning and decisions happen, so give it the strongest tier you are
    willing to pay for. Session effort: left unset, you get Claude Code's
-   per-model default - medium on Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5, xhigh on Opus 4.7, high on every
+   per-model default - medium on Fable 5.2, Opus and Sonnet 5.5 and 5.6, and Haiku 5.5, xhigh on Opus 4.7, high on every
    other model that has the knob, and some models have no effort knob at all
    (see [the effort ladder](/how-it-works/model-tiers));
    The plugin adds no dispatches, so most work stays on this model: pick

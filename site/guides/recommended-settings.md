@@ -13,8 +13,8 @@ work you do delegate. That makes the balanced default:
   where the whole session sits in the seat that tier is worth. Drop to a
   **Sonnet** session for pure-implementation days with no hard decisions.
 - **Effort: medium** as the everyday session setting - a deliberate step
-  DOWN from Claude Code's per-model default of high (Opus 5.5, Sonnet 5.5
-  and Haiku 5.5 excepted: there medium already IS the default). Use **high** for sessions
+  DOWN from Claude Code's per-model default of high (Fable 5.2, Opus
+  and Sonnet 5.5 and 5.6, and Haiku 5.5 excepted: there medium already IS the default). Use **high** for sessions
   built around architecture or subtle debugging. Session effort mainly
   governs main-session work - the bundled agents pin their own - so raise
   it when the thinking you keep in the main seat is genuinely hard, not
@@ -25,12 +25,11 @@ session does*. The plugin adds no dispatches, so only work you or a skill
 send to a subagent leaves that tier.
 
 Generation jumps are free: agent pins name model FAMILIES (opus, sonnet,
-haiku), so when a new family member ships (Opus 5 -> Opus 5.5, then
-Sonnet 5 -> Sonnet 5.5), reviewer, the sonnet-pinned agents and every
+haiku), so when a new family member ships (Opus 5.5 -> Opus 5.6,
+Sonnet 5.5 -> Sonnet 5.6), reviewer, the sonnet-pinned agents and every
 `model=opus` escalation upgrade automatically on the Anthropic API - no
-plugin update, no config change. The cloud platforms resolve the same
-aliases to older models (`haiku` to Haiku 4.5 on all four, `opus` to
-Opus 4.6 on Foundry), so the figures below are first-party ones. Prices and every
+plugin update, no config change (the 5.6 models need Claude Code v2.1.354
+or later). The cloud platforms still resolve `haiku` to Haiku 4.5, so the figures below are first-party ones. Prices and every
 rule derived from them do not follow the alias, though: the stats price
 table and the cost-driven exceptions above need a check on each launch.
 `/model-routing:stats` shows which
@@ -57,7 +56,7 @@ These are Claude Code's own settings, no plugin involved.
 /model opusplan
 ```
 
-**`/advisor`** gives you a stronger model at decision points without running it throughout. The harness has a built-in advisor tool - `/advisor opus`, the `advisorModel` setting, or the `--advisor` flag; subagents inherit the advisor. It runs server-side, sees the whole conversation, and Claude decides when to consult it, which makes it the productized form of the advisor pattern this plugin describes. Traps worth knowing: the accepted advisors are listed per model rather than per tier (an Opus 5 or 5.5 session takes Fable or Opus 5+, a Sonnet 5.5 session takes Fable, Opus 5 or later, or Sonnet 5.5, and rejects the Opus 4.7/4.8 and Sonnet 5 advisors a Sonnet 5 session accepts), and Fable as advisor needs Fable access plus, on plans that bill Fable to usage credits, the one-time consent from `/model fable` - before that a saved `"fable"` attaches no advisor and raises no error. Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch; they land in `/usage`. The advisor is not available on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, and it needs a feature flag fetched from Anthropic unless you are on Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed): a session with a variable that turns fetching off, such as `DISABLE_TELEMETRY`, does not have the flag.
+**`/advisor`** (deprecated: Anthropic turns it off on January 5, 2027 for subscriptions and Console accounts and on January 20, 2027 for the Anthropic-operated cloud platforms and Enterprise organizations billed through AWS Marketplace, unless `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` is set, and [recommends one strong model instead](https://code.claude.com/docs/en/advisor)) gives you a stronger model at decision points without running it throughout. The harness has a built-in advisor tool - `/advisor opus`, the `advisorModel` setting, or the `--advisor` flag; subagents inherit the advisor. It runs server-side, sees the whole conversation, and Claude decides when to consult it, which makes it the productized form of the advisor pattern this plugin describes. Traps worth knowing: the accepted advisors are listed per model rather than per tier (an Opus 5 or later session takes Fable or Opus 5+, a Sonnet 5.6 session takes Fable, Opus 5 or later, or Sonnet 5.6, and rejects the Opus 4.7/4.8 and Sonnet 5 advisors a Sonnet 5 session accepts), and Fable as advisor needs Fable access plus, on plans that bill Fable to usage credits, the one-time consent from `/model fable` - before that a saved `"fable"` attaches no advisor and raises no error. Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch; they land in `/usage`. The advisor is not available on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, and it needs a feature flag fetched from Anthropic unless you are on Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed): a session with a variable that turns fetching off, such as `DISABLE_TELEMETRY`, does not have the flag.
 
 **A mid-session `/model` switch** changes what bare dispatches inherit, because a subagent's model is resolved when Claude starts it. Pinned agents keep their pin; the automatic default compares against whatever the session model is at that moment.
 

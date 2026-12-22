@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSyn
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { isPriced } from "./lib/prices.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "dispatch-counter.mjs");
 const LIB_DIR = join(dirname(fileURLToPath(import.meta.url)), "lib");
@@ -742,6 +743,30 @@ test("opus-5.5 prices at $4/$20 with cache reads at 0.05x, not the opus-5 row", 
     const out = run(["tokens"], cfg);
     assert.match(out, /as it ran\s+\$37\.20/);
   } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("opus-5.6 and sonnet-5.6 price like their 5.5 predecessors, not the 5.0 rows", () => {
+  const cfg = freshConfigDir();
+  const dir = join(cfg, "projects", "proj", "sess-1", "subagents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(cfg, "projects", "proj", "sess-1.jsonl"), usageLine("claude-fable-5-1", 1) + "\n");
+  // Opus: $4 + $0.20 + $5 + $8 + $20 = $37.20. Sonnet: $2 + $0.10 + $2.50 + $4 + $10 = $18.60.
+  const mtok = { input: 1e6, cacheRead: 1e6, cw5: 1e6, cw1h: 1e6, out: 1e6 };
+  writeFileSync(join(dir, "agent-a.jsonl"), costLine("claude-opus-5-6", mtok) + "\n");
+  writeFileSync(join(dir, "agent-b.jsonl"), costLine("claude-sonnet-5-6", mtok) + "\n");
+  try {
+    const out = run(["tokens"], cfg);
+    assert.match(out, /as it ran\s+\$55\.80/);
+  } finally { rmSync(cfg, { recursive: true, force: true }); }
+});
+
+test("an unknown minor version is unpriced, a dated 5.0 id is priced", () => {
+  for (const f of ["opus", "sonnet", "fable", "mythos"]) {
+    assert.equal(isPriced(`claude-${f}-5-9`), false);
+    assert.equal(isPriced(`claude-${f}-5`), true);
+    assert.equal(isPriced(`claude-${f}-5[1m]`), true);
+    assert.equal(isPriced(`claude-${f}-5-20260415`), true);
+  }
 });
 
 test("fable-5.2 prices at $8/$40 with cache reads at 0.025x, not the fable-5 row", () => {
