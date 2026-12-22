@@ -27,6 +27,12 @@ test('each wrong-typed field falls back on its own', () => {
   assert.equal(parseConfig('{"mode":"strict","manualMode":"nope"}').manualMode, 'strict')
 })
 
+test('workflowDefault is off unless the file says true', () => {
+  assert.equal(parseConfig('{}').workflowDefault, false)
+  assert.equal(parseConfig('{"workflowDefault":"yes"}').workflowDefault, false)
+  assert.equal(parseConfig('{"workflowDefault":true}').workflowDefault, true)
+})
+
 test('fallback parses to unique non-empty strings in order, else []', () => {
   assert.deepEqual(parseConfig('{}').fallback, [])
   assert.deepEqual(parseConfig('{"fallback":"a"}').fallback, [])

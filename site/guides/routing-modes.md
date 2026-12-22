@@ -4,7 +4,7 @@ Routing modes let you pick how hard the plugin holds subagents to cheaper models
 
 The mode is one setting per machine: it lives in `config.json` in the plugin's data directory and applies to every session at its next dispatch. The default is `quality`, which checks nothing, so no dispatch is refused until you pick another mode.
 
-The check runs in the plugin's mod, in the `agent.spawn` hook, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)). On a version without mods nothing is checked and nothing is refused. A resumed agent and the agents a workflow script starts are never checked, redirected or given the default.
+The check runs in the plugin's mod, in the `agent.spawn` hook, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)). On a version without mods nothing is checked and nothing is refused. A resumed agent is never checked, redirected or given the default. The agents a workflow script starts are never checked or redirected, and get the default only with [`workflowDefault`](/guides/configuration#workflow-agents) on.
 
 ## What each mode means
 

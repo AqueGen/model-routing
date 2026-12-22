@@ -1,6 +1,6 @@
 # Configuration
 
-Everything works with no setup. One optional file, `config.json`, controls the [routing modes](/guides/routing-modes), the above-session notice, the bare-dispatch advice and the band. The band buttons write it for you. Pins are not an option - they stay in the agent files, see [Overriding pins](/guides/overriding-pins).
+Everything works with no setup. One optional file, `config.json`, controls the [routing modes](/guides/routing-modes), the above-session notice, the bare-dispatch advice, the default for workflow agents and the band. The band buttons write it for you. Pins are not an option - they stay in the agent files, see [Overriding pins](/guides/overriding-pins).
 
 ## The file
 
@@ -28,6 +28,7 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 | `exempt` | list of agent type names | `[]` | Agents left out of the above-session notice, the cost line's `above session` part and the bare-dispatch advice and refusal. |
 | `redirect` | object, agent type to agent type | `{}` | Rewrites the agent type of a dispatch to the target, see [Redirect](/guides/routing-modes#redirect). |
 | `fallback` | list of agent types | `[]` | Agents named in opus refusals as alternatives, see [Fallback agents](/guides/routing-modes#fallback-agents). |
+| `workflowDefault` | `true` or `false` | `false` | `true` gives the automatic default to workflow agents too, see [Workflow agents](#workflow-agents). |
 
 An `exempt` or `redirect` entry without a colon matches the agent's name after the last colon, so `reviewer` matches `reviewer` and `model-routing:reviewer`. An entry with a colon matches only that exact agent type, so `other-plugin:reviewer` does not match `model-routing:reviewer`. With a non-empty `exempt` the cost line cannot always see an agent's type, so an agent it cannot name is not excluded.
 
@@ -35,9 +36,26 @@ A missing, unreadable or invalid file means the defaults. A key with a wrong val
 
 ## What you get with no configuration
 
-- **A default model for bare dispatches.** `general-purpose`, `Explore`, `claude`, `Plan` and your own agents that set no `model` (or `model: inherit`) run on `sonnet`, and `Explore` on `haiku`, but only when the session model is strictly above that. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set to any value (the plugin does not special-case `inherit` or `0`). Your own agents here means those in `<config>/agents`; project `.claude/agents` are not read. The definition Claude Code resolves for the name decides: a project or plugin agent that shadows one of these names is left alone, and so is your own agent named like a built-in when it sets a `model`. It runs in the plugin's mod, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)); without the mod a bare dispatch inherits the session model and the dispatch counter prints the advice below instead.
+- **A default model for bare dispatches.** `general-purpose`, `Explore`, `claude`, `Plan` and your own agents that set no `model` (or `model: inherit`) run on `sonnet`, and `Explore` on `haiku`, but only when the session model is strictly above that. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set to any value (the plugin does not special-case `inherit` or `0`). Your own agents here means those in `<config>/agents`; project `.claude/agents` are not read. The definition Claude Code resolves for the name decides: a project or plugin agent that shadows one of these names is left alone, and so is your own agent named like a built-in when it sets a `model`. It runs in the plugin's mod, so it needs Claude Code 2.1.287 or later (see [Install](/get-started/install)); without the mod a bare dispatch inherits the session model and the dispatch counter prints the advice below instead. Agents of a workflow run are left alone unless you turn [`workflowDefault`](#workflow-agents) on.
 - **The routing mode `quality`**, which checks nothing, and the band with its buttons, see [Routing modes](/guides/routing-modes).
 - **A dispatch log** and `/model-routing:stats`, see [Dispatch counter](/reference/dispatch-counter).
+
+## Workflow agents
+
+An `agent()` call in a workflow script that names no `model` runs on the session model, times the fan-out. The bundled `/deep-research` is an example: on Claude Code 2.1.354 one run started 101 agents and named a model for none of them. To run such agents on a cheaper tier, add this key to `config.json`:
+
+```json
+{
+  "workflowDefault": true
+}
+```
+
+- An agent with no `model` and no `agentType` runs on `sonnet` when the session model is above it. With an `agentType` the rules for bare dispatches apply: `Explore` goes to `haiku`, `general-purpose` to `sonnet`, and an agent that pins a model keeps it.
+- A stage that names a `model` keeps it. `model: "inherit"` keeps the session model, so use it in your own scripts on the stages that judge or combine results.
+- You cannot leave out single stages of a script you do not edit. In `/deep-research` the final synthesis moves to `sonnet` with the rest. The quality of its reports on `sonnet` is not measured.
+- The key works in every routing mode and also when the band is `off`. Workflow agents are still never refused or redirected.
+- It is skipped when `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` or `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` is set to any value.
+- It needs Claude Code 2.1.300 or later. No band button sets it. To turn it off, set it to `false` or remove the key.
 
 ## The cost line
 

@@ -30,7 +30,7 @@ Notes on the table:
 
 ## Automatic default
 
-A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a user agent with no model pin (or `model: inherit`), runs on sonnet (Explore: haiku) when the session model is strictly above that target. This happens by itself, so do not pass `model` just to get it. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier.
+A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a user agent with no model pin (or `model: inherit`), runs on sonnet (Explore: haiku) when the session model is strictly above that target. This happens by itself, so do not pass `model` just to get it. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier. Workflow agents get this default only when the user set `workflowDefault` in the plugin's `config.json`.
 
 ## When to go up
 
@@ -61,7 +61,7 @@ Applies only outside the routing mode `quality` (the default), which the user sw
 - Size dispatches by plan task: one task with its own check is one `implementer` dispatch; batch only small edits touching the same files with one check. Group review fixes by shared root cause or files. Run agents of one change one at a time unless they touch disjoint files, and pass the previous agent's "What was changed" list to the next.
 - A finished agent does not take the next task. A text-only end of turn with items left and no named blocker is a continuation: send one short message naming them, at the same tier. Stop after two or three continuations and take it to the main session.
 - With no approved plan, brief a cheap agent to return the plan only and check it in the main session before it writes code.
-- In Workflow scripts, set `model` and `effort` on every `agent()` call: a forgotten opt inherits the session model at session effort, times the fan-out. Precedence: script opt, then frontmatter pin, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides all of them.
+- In Workflow scripts, set `model` and `effort` on every `agent()` call: a forgotten opt inherits the session model at session effort, times the fan-out, or runs on sonnet when `workflowDefault` is on. On a stage that judges or combines results and needs the session model, write `model: "inherit"`. Precedence: script opt, then frontmatter pin, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides all of them.
 - Verify what actually ran with `/model-routing:stats`.
 
 The reasoning behind each pin, the cost figures and the evidence are in the site page "Why each choice".

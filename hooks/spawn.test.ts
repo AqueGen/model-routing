@@ -183,6 +183,32 @@ test('a workflow spawn is never denied, redirected or defaulted', async ($, on) 
   expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
 })
 
+test('workflowDefault gives a bare workflow agent sonnet and nothing else', async ($, on) => {
+  const files = cfg('economy', ',"workflowDefault":true,"bareDispatch":"deny","redirect":{"workflow-subagent":"other","general-purpose":"other"}')
+  const r = await spawn($, on, { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }, files)
+  expect(r.deny).toBeUndefined()
+  expect(last.subagentType).toBe('workflow-subagent')
+  expect(last.model).toBe('sonnet')
+  expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
+})
+
+test('workflowDefault leaves a named model, inherit and a resumed agent alone', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"workflowDefault":true}' }
+  const wf = { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }
+  await spawn($, on, { ...wf, model: 'opus' }, files)
+  expect(last.model).toBe('opus')
+  await $.agent.spawn({ tool_use_id: 'tu2', prompt: 'p', description: 'x', subagentType: 'workflow-subagent', parentModel: 'claude-opus-5-5', workflow: { runId: 'wf_1', agentIndex: 2 }, model: 'inherit' } as any)
+  expect(last.model).toBe('inherit')
+  await $.agent.spawn({ tool_use_id: 'tu3', prompt: 'p', description: 'x', subagentType: 'workflow-subagent', parentModel: 'claude-opus-5-5', workflow: { runId: 'wf_1', agentIndex: 3 }, resume: true } as any)
+  expect(last.model).toBeUndefined()
+})
+
+test('CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL turns workflowDefault off', async ($, on) => {
+  const files = { [`${DATA}/config.json`]: '{"workflowDefault":true}' }
+  await spawn($, on, { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }, files, { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'inherit' })
+  expect(last.model).toBeUndefined()
+})
+
 test('balanced denies an untagged general-purpose opus spawn with no prior offer', async ($, on) => {
   expect((await spawn($, on, { model: 'opus', offers: [] }, cfg('balanced'))).deny).toMatch(/needs a stated reason/)
 })

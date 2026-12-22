@@ -11,6 +11,7 @@ export const DEFAULT_CONFIG = {
   showStats: true,
   redirect: {},
   fallback: [],
+  workflowDefault: false,
 }
 
 export const defaultConfig = () => ({ ...DEFAULT_CONFIG, exempt: [], redirect: {}, fallback: [] })
@@ -41,6 +42,7 @@ export function parseConfig(text) {
       ? Object.fromEntries(Object.entries(raw.redirect).filter(([, v]) => typeof v === 'string'))
       : {},
     fallback: Array.isArray(raw.fallback) ? [...new Set(raw.fallback.filter((x) => typeof x === 'string' && x))] : [],
+    workflowDefault: typeof raw.workflowDefault === 'boolean' ? raw.workflowDefault : DEFAULT_CONFIG.workflowDefault,
   }
 }
 
