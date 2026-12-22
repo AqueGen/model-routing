@@ -8,7 +8,10 @@ Pins are deliberately not configurable through a config file - four override pat
   Workflow `agent()` takes `model` and `effort` opts per call, and an
   Agent dispatch takes an `effort` param for a non-fork subagent;
   without one, effort comes from the agent's frontmatter pin when
-  present, else from the session level.
+  present, else from `CLAUDE_CODE_SUBAGENT_EFFORT` when set, else from the
+  session level if the agent runs on the session's model, or from its own
+  model's saved or default level if it does not. `CLAUDE_CODE_EFFORT_LEVEL`
+  overrides all of these, pins included.
 - **Permanent**: edit the `model:` / `effort:` frontmatter in
   `agents/*.md`. A directory-source install picks the change up next
   session. Keep `AGENT_PINS` in `hooks/dispatch-counter.mjs` in step - it
