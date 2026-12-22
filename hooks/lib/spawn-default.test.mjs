@@ -41,6 +41,23 @@ test('built-ins with their own model and unknown agents are left alone', () => {
   assert.equal(run({ subagentType: 'Plan' }), 'sonnet')
 })
 
+test('a workflow agent with no type is unpinned only inside a workflow', () => {
+  const wf = { subagentType: 'workflow-subagent', source: undefined, workflow: { runId: 'wf_1', agentIndex: 1 } }
+  assert.equal(run(wf), 'sonnet')
+  assert.equal(run({ ...wf, parentModel: 'claude-sonnet-5-6' }), null)
+  assert.equal(run({ ...wf, model: 'inherit' }), null)
+  assert.equal(run({ ...wf, source: 'userSettings' }), null)
+  assert.equal(run({ ...wf, workflow: undefined }), null)
+  assert.equal(run({ ...wf, subagentType: 'Explore', source: 'built-in' }), 'haiku')
+  assert.equal(run({ ...wf, subagentType: 'model-routing:scout', source: 'plugin' }), null)
+})
+
+test('the workflow variable turns the default off for workflow agents only', () => {
+  const env = { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'inherit' }
+  assert.equal(run({ subagentType: 'workflow-subagent', source: undefined, workflow: {}, env }), null)
+  assert.equal(run({ subagentType: 'general-purpose', env }), 'sonnet')
+})
+
 test('plugin agents are pinned', () => {
   assert.equal(run({ subagentType: 'model-routing:scout', source: 'plugin' }), null)
   assert.equal(isUnpinned({ subagentType: 'other-plugin:helper', source: 'plugin', userPins: {} }), false)

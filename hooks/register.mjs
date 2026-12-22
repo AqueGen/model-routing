@@ -107,13 +107,13 @@ export function register(on) {
   })
 
   on('agent.spawn', async ($, e0, next) => {
-    if (e0.resume || e0.workflow) return next(e0)
+    if (e0.resume || (e0.workflow && !(await readConfig($)).workflowDefault)) return next(e0)
     let e = e0
     let input = e
     let config = defaultConfig()
     try {
       config = await readConfig($)
-      const target = config.isOn ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
+      const target = config.isOn && !e.workflow ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
       if (target) e = input = { ...e, subagentType: target }
       const seen = sources.get(e.subagentType)
       const source = seen?.size === 1 ? [...seen][0] : undefined
@@ -125,9 +125,10 @@ export function register(on) {
       const env = {
         CLAUDE_CODE_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL'),
         CLAUDE_CODE_SUBAGENT_MODEL_FORCE: await $.env.get('CLAUDE_CODE_SUBAGENT_MODEL_FORCE'),
+        CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: await $.env.get('CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL'),
       }
       const text = `${e.description} ${(e.prompt ?? '').slice(0, 300)}`
-      const deny = tagDecision({
+      const deny = !e.workflow && tagDecision({
         agent: e.subagentType,
         model: e.model,
         text,
@@ -141,6 +142,7 @@ export function register(on) {
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
+    if (e.workflow) return result
     if (result?.agentId) types.set(result.agentId, input.subagentType)
     if (!e.tool_use_id) return result
     try { await logSpawn($, { tool_use_id: e.tool_use_id, model: result?.model, ts: Date.now(), agent: input.subagentType }) } catch {}
