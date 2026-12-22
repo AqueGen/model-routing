@@ -192,6 +192,14 @@ test('workflowDefault gives a bare workflow agent sonnet and nothing else', asyn
   expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
 })
 
+for (const [subagentType, model] of [['general-purpose', 'sonnet'], ['Explore', 'haiku']]) {
+  test(`workflowDefault gives a workflow's ${subagentType} ${model} and never refuses it`, async ($, on) => {
+    const r = await spawn($, on, { subagentType, workflow: { runId: 'wf_1', agentIndex: 1 } }, cfg('economy', ',"workflowDefault":true'))
+    expect(r.deny).toBeUndefined()
+    expect(last.model).toBe(model)
+  })
+}
+
 test('workflowDefault leaves a named model, inherit and a resumed agent alone', async ($, on) => {
   const files = { [`${DATA}/config.json`]: '{"workflowDefault":true}' }
   const wf = { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }
