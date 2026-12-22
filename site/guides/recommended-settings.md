@@ -14,7 +14,7 @@ work you do delegate. That makes the balanced default:
   **Sonnet** session for pure-implementation days with no hard decisions.
 - **Effort: medium** as the everyday session setting - a deliberate step
   DOWN from Claude Code's per-model default of high (Fable 5.2, Opus
-  and Sonnet 5.5 and 5.6, and Haiku 5.5 excepted: there medium already IS the default). Use **high** for sessions
+  and Sonnet 5.5 and 5.6, and Haiku 5.5 excepted: there medium already IS the default; Opus 4.7 defaults to xhigh). Use **high** for sessions
   built around architecture or subtle debugging. Session effort mainly
   governs main-session work - the bundled agents pin their own - so raise
   it when the thinking you keep in the main seat is genuinely hard, not

@@ -83,4 +83,4 @@ Every `agent()` call without `model` or `effort` opts inherits the session model
 
 ## Model aliases
 
-Pins use family aliases (opus, sonnet, haiku), which the harness resolves to the current model of each family on the Anthropic API; cloud platforms lag. A generation jump upgrades every pin automatically, but prices and per-model effort defaults do not follow the alias, so check them on every launch.
+Pins use family aliases (opus, sonnet, haiku), which the harness resolves to the current model of each family on the Anthropic API; on the cloud platforms `haiku` is still Haiku 4.5. A generation jump upgrades every pin automatically, but prices and per-model effort defaults do not follow the alias, so check them on every launch.

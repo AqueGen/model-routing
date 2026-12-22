@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSyn
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { isPriced } from "./lib/prices.mjs";
+import { costOf, isPriced } from "./lib/prices.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "dispatch-counter.mjs");
 const LIB_DIR = join(dirname(fileURLToPath(import.meta.url)), "lib");
@@ -762,11 +762,18 @@ test("opus-5.6 and sonnet-5.6 price like their 5.5 predecessors, not the 5.0 row
 
 test("an unknown minor version is unpriced, a dated 5.0 id is priced", () => {
   for (const f of ["opus", "sonnet", "fable", "mythos"]) {
-    assert.equal(isPriced(`claude-${f}-5-9`), false);
+    for (const minor of ["-9", "-10", ".9"]) assert.equal(isPriced(`claude-${f}-5${minor}`), false);
     assert.equal(isPriced(`claude-${f}-5`), true);
     assert.equal(isPriced(`claude-${f}-5[1m]`), true);
     assert.equal(isPriced(`claude-${f}-5-20260415`), true);
   }
+});
+
+test("retired 4.x ids are priced in their undated and @date forms", () => {
+  const mtok = { in: 1e6, out: 0, cr: 0, cw5: 0, cw1h: 0 };
+  for (const id of ["claude-opus-4-1", "claude-opus-4-1@20250805", "claude-opus-4-1-20250805", "claude-opus-4@20250514"]) assert.equal(costOf(id, mtok), 15);
+  assert.equal(costOf("claude-sonnet-4@20250514", mtok), 3);
+  assert.equal(costOf("claude-opus-4-5-20251101", mtok), 5);
 });
 
 test("fable-5.2 prices at $8/$40 with cache reads at 0.025x, not the fable-5 row", () => {
