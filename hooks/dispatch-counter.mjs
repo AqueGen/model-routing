@@ -16,12 +16,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isExempt, defaultConfig, offConfig, parseConfig } from "./lib/config-core.mjs";
-import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
-import { BARE, defaultModelFor, modeModel } from "./lib/spawn-default.mjs";
+import { BARE, defaultModelFor } from "./lib/spawn-default.mjs";
 import { exploreModel, tierOf } from "./lib/tiers.mjs";
 import { firstModelIn, lastModelIn, readSlice } from "./lib/transcript.mjs";
 
@@ -562,8 +561,7 @@ try {
   let config = defaultConfig();
   try { config = parseConfig(readFileSync(join(dataDir(), "config.json"), "utf-8")); } catch (err) { if (err?.code !== "ENOENT") config = offConfig(); }
   let advice = null;
-  if (config.bareDispatch === "warn" && !isExempt(config, agent) && modeModel(config, { subagentType: agent })) {
-    if (!ran) {
+  if (!ran && config.bareDispatch === "warn" && !isExempt(config, agent)) {
     const pins = userAgentPins(join(configDir(), "agents"));
     const target = defaultModelFor({
       subagentType: agent,
@@ -578,12 +576,6 @@ try {
       const inherited = agent === "Explore" ? exploreModel(session) : session;
       const alias = inherited.match(/fable|opus|sonnet|haiku/)?.[0];
       advice = `model-routing: a ${agent} dispatch with no model runs on ${shortModel(inherited)}. Pass model "${target}" for ordinary work${alias ? `, or "${alias}" when the task needs that reasoning` : ""}.`;
-    }
-    }
-    const inheritedTier = tierOf(agent === "Explore" ? exploreModel(session) : session);
-    if (!advice && ran && inheritedTier != null && tierOf(ran) != null && tierOf(ran) >= inheritedTier) {
-      const bare = bareDispatchAdvice({ input: { ...input, subagent_type: agent }, session, env: envModel, envForce, config });
-      if (bare) advice = bareDispatchText({ ...bare, inherited: ran });
     }
   }
   const text = [

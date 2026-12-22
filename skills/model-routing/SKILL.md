@@ -30,7 +30,7 @@ Notes on the table:
 
 ## Model picked by the routing mode
 
-A dispatch that names no `model` gets one from the user's routing mode, only when the session model is strictly above it. This happens by itself, so do not pass `model` just to get it, on workflow stages too. Pass `model` when a task needs a different tier.
+A dispatch that names no `model` gets one from the user's routing mode, only when the session model is strictly above it. This happens by itself, so do not pass `model` just to get it. Pass `model` when a task needs a different tier.
 
 | Dispatch with no model | quality | balanced (default) | economy | strict |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ A dispatch that names no `model` gets one from the user's routing mode, only whe
 | `Plan` | left alone | left alone | left alone | sonnet |
 | Workflow stage | left alone | left alone | sonnet, or the row of its `agentType` | sonnet, or the row of its `agentType` |
 
-"Left alone" is usually the session model. With routing off nothing is picked. `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` take over from the mode.
+"Left alone" is usually the session model. With routing off nothing is picked. `CLAUDE_CODE_SUBAGENT_MODEL` takes over from the mode for the agents it moves, which leaves out `Explore`, `Plan` and `model: inherit` agents. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` takes over for all, `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` for all workflow stages.
 
 ## When to go up
 
@@ -50,7 +50,7 @@ A dispatch that names no `model` gets one from the user's routing mode, only whe
 
 ## Effort
 
-The Agent call takes an `effort` param on any non-fork dispatch, pinned or not, and it is the lever for a retry. Without it a pinned agent runs its pin and an unpinned one inherits the session level; for unpinned agents use the levels below as the target. `model=opus` alone changes the model, not the effort.
+The Agent call takes an `effort` param on any non-fork dispatch, pinned or not, and it is the lever for a retry. Without it a pinned agent runs its pin. An unpinned one inherits the session level when it runs on the session model, and otherwise runs at its own model's saved or default level; for unpinned agents use the levels below as the target. `model=opus` alone changes the model, not the effort.
 
 - low: mechanical or well-scoped work (exploration, renames, test runs).
 - medium: normal implementation where the approach is clear.
@@ -70,7 +70,7 @@ Applies in every routing mode but `quality`; the default is `balanced`, and the 
 - Size dispatches by plan task: one task with its own check is one `implementer` dispatch; batch only small edits touching the same files with one check. Group review fixes by shared root cause or files. Run agents of one change one at a time unless they touch disjoint files, and pass the previous agent's "What was changed" list to the next.
 - A finished agent does not take the next task. A text-only end of turn with items left and no named blocker is a continuation: send one short message naming them, at the same tier. Stop after two or three continuations and take it to the main session.
 - With no approved plan, brief a cheap agent to return the plan only and check it in the main session before it writes code.
-- In Workflow scripts, set `effort` on every `agent()` call and `model` wherever the stage has a tier of its own: a forgotten opt inherits the session's, times the fan-out, except that `economy` and `strict` put a stage with no `model` on sonnet. On a stage with no `agentType` that judges or combines results and needs the session model, write `model: "inherit"`. Precedence: script opt, then frontmatter pin, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the routing mode, then the session model; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides all of them.
+- In Workflow scripts, set `model` and `effort` on every `agent()` call: in `quality` and `balanced` a stage with no `model` runs on the session model, times the fan-out; in `economy` and `strict` it runs on sonnet. On a stage with no `agentType` that judges or combines results and needs the session model, write `model: "inherit"`. Precedence: script opt, then frontmatter pin, then `CLAUDE_CODE_SUBAGENT_MODEL` for the agents it moves, then the routing mode, then the session model; `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` replaces the script opt too; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides all of them.
 - Verify what actually ran with `/model-routing:stats`.
 
 The reasoning behind each pin, the cost figures and the evidence are in the site page "Why each choice".

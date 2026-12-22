@@ -165,7 +165,7 @@ test('bareDispatch deny with the agent exempt lets the default apply', async ($,
 })
 
 test('economy with bareDispatch deny refuses a bare dispatch and names the tag', async ($, on) => {
-  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"deny"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: retry\|security\|money\|migration\|concurrency\] tag/)
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"deny"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: asked\|retry\|security\|money\|migration\|concurrency\] tag/)
 })
 
 test('economy with bareDispatch off lets the default apply', async ($, on) => {
@@ -261,4 +261,13 @@ test('bareDispatch warn lets the default apply', async ($, on) => {
 test('fallback agents are named in an opus refusal', async ($, on) => {
   const r = await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: '{"mode":"balanced","fallback":["a:alt"]}' })
   expect(r.deny).toMatch(/hand it to: a:alt/i)
+})
+
+test('without a plugin data directory the dispatch is left alone', async ($, on) => {
+  on('agent.spawn', async (_$: any, e: any) => ({ model: e.model ?? e.parentModel, agentId: 'a1' }) as any)
+  on('process.hookEnv', async () => ({ value: {} }) as any)
+  on('env.get', async () => ({ value: undefined }) as any)
+  const r = await $.agent.spawn({ tool_use_id: 'tu1', prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5', model: 'opus' } as any)
+  expect(r.deny).toBeUndefined()
+  expect(r.model).toBe('opus')
 })

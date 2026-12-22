@@ -38,6 +38,7 @@ test('the 0.25 notice names what changed for the saved config', () => {
   assert.match(text({ mode: 'quality' }), /in 'quality'.*session model/)
   assert.match(text({ isOn: false, mode: 'economy' }), /with routing off/)
   assert.match(text({ mode: 'economy' }), /workflow stages/)
+  assert.match(text({ autoSwitch: true }), /workflow stages/)
   const auto = text({ mode: 'economy', manualMode: 'quality', autoSwitch: true })
   assert.match(auto, /in 'quality'/)
   assert.match(auto, /workflow stages/)

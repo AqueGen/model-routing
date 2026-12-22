@@ -20,11 +20,11 @@ Everything works with no setup. One optional file, `config.json`, controls the [
 | --- | --- | --- | --- |
 | `isOn` | `true` or `false` | `true` | The power switch. `false` stops everything the routing mode does: the model it picks, its checks and the bare-dispatch refusal and advice. The band `on` / `off` button sets it. |
 | `mode` | `"economy"`, `"balanced"`, `"strict"` or `"quality"` | `"balanced"` | The active [routing mode](/guides/routing-modes): it picks the model for dispatches that name none and decides when opus needs a reason. The band mode buttons set it. |
-| `manualMode` | same as `mode` | the value of `mode` | The mode you picked yourself; `autoSwitch` never goes below it. |
+| `manualMode` | same as `mode` | the value of `mode` | The mode you picked yourself; `autoSwitch` never goes below it. With `autoSwitch` on, change this key and not `mode` when you edit the file by hand. |
 | `autoSwitch` | `true` or `false` | `false` | Tightens the mode to `economy` from 80% and `strict` from 90% of the weekly limit, see [Auto-switch](/guides/routing-modes#auto-switch). The band `auto` button sets it. |
 | `showStats` | `true` or `false` | `true` | Show the Claude 5h and week figures in the band. |
 | `aboveSession` | `"warn"` or `"off"` | `"warn"` | `"off"` hides the `above session` part of the cost line and the [above-session notice](#the-hook-notices). |
-| `bareDispatch` | `"warn"`, `"deny"` or `"off"` | `"warn"` | What happens to a `general-purpose` or `Explore` dispatch that passes no `model` while the session model is above sonnet (above haiku for `Explore`). `"warn"` lets it run on the model the mode picks and keeps the [bare-dispatch advice](#the-hook-notices). `"deny"` refuses it in every mode, so Claude has to name a model. `"off"` lets it run and silences the advice. The refusal is skipped when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, when `CLAUDE_CODE_SUBAGENT_MODEL` names another model, and for `exempt` agents. |
+| `bareDispatch` | `"warn"`, `"deny"` or `"off"` | `"warn"` | What happens to a `general-purpose` or `Explore` dispatch that passes no `model` while the session model is above sonnet (above haiku for `Explore`). `"warn"` lets it run on the model the mode picks and keeps the [bare-dispatch advice](#the-hook-notices). `"deny"` refuses it in every mode, so Claude has to name a model. `"off"` lets it run and silences the advice. The refusal is skipped when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, for `exempt` agents, and for `general-purpose` when `CLAUDE_CODE_SUBAGENT_MODEL` names another model. |
 | `exempt` | list of agent type names | `[]` | Agents left out of the above-session notice, the cost line's `above session` part and the bare-dispatch advice and refusal. |
 | `redirect` | object, agent type to agent type | `{}` | Rewrites the agent type of a dispatch to the target, see [Redirect](/guides/routing-modes#redirect). |
 | `fallback` | list of agent types | `[]` | Agents named in opus refusals as alternatives, see [Fallback agents](/guides/routing-modes#fallback-agents). |
@@ -36,22 +36,24 @@ A missing file, or one without a `mode`, means the defaults. A file that exists 
 ## What you get with no configuration
 
 - **The routing mode `balanced`.** A dispatch that names no model runs on a cheaper one when the session model is above it: `Explore` on haiku, `general-purpose`, `claude` and your own agents with no pinned model on sonnet. `Plan` and workflow agents stay on the session model. See [the model a mode picks](/guides/routing-modes#the-model-a-mode-picks).
-- **A check on opus.** `general-purpose`, `Explore` and `implementer` on opus or fable need a tag with the reason in the description. Without it the dispatch is refused once and Claude sends it again with a tag or on sonnet.
+- **A check on opus.** `general-purpose`, `Explore` and `implementer` on opus or fable need a tag with the reason in the description. Without it the dispatch is refused and Claude sends it again with a tag or on sonnet. `reviewer` on a model below the session's is refused too; `task-reviewer` is the agent for a lighter review.
 - **The band** with the mode buttons, see [Routing modes](/guides/routing-modes#the-band).
 - **A dispatch log** and `/model-routing:stats`, see [Dispatch counter](/reference/dispatch-counter).
 
 ## Upgrading to 0.25
 
-Up to 0.24 the sonnet and haiku defaults were always on and the mode only decided what was refused. From 0.25 the mode decides both. The band shows a short notice once when the change affects your saved mode.
+Up to 0.24 the sonnet and haiku defaults were always on and the mode only decided what was refused. From 0.25 the mode decides both. The band shows a short notice once if your saved mode is `quality`, `economy` or `strict`, or if routing is off or `autoSwitch` is on. The other rows change without a notice.
 
 | Your setup | What changes | To keep what you had |
 | --- | --- | --- |
-| No `config.json`, or one without a `mode` | The mode is now `balanced`: an opus or fable `general-purpose`, `Explore` or `implementer` needs a tag | Nothing gives exactly the old mix. `quality` removes the refusals and the defaults |
+| No `config.json`, or one without a `mode` | The mode is now `balanced`: an opus or fable `general-purpose`, `Explore` or `implementer` needs a tag, and `reviewer` on sonnet or haiku is refused on a higher session model | Nothing gives exactly the old mix. `quality` removes the refusals and the defaults |
 | `mode: "quality"`, or `isOn: false` | Dispatches with no model now run on the session model | Press `balanced`; it also asks for a reason before opus |
 | `economy`, `strict` or `autoSwitch` | Workflow stages with no model run on sonnet | Write `model: "inherit"` on a stage in your own script, or use `balanced` without `auto` |
 | `bareDispatch: "warn"` outside `quality` | A dispatch with no model is no longer refused, it runs on the model the mode picks | Set `"deny"` |
 | Any mode but `strict` | The built-in `Plan` stays on the session model; it ran on sonnet | Pass `model: "sonnet"`, or use `strict` |
-| A `config.json` that is not valid JSON | Routing is off; it fell back to the defaults | Fix the file |
+| `CLAUDE_CODE_SUBAGENT_MODEL` set to a model | The mode still picks for `Explore`, `Plan` and your own agents with `model: inherit`, which this variable does not move | Pass `model`, or use `quality` |
+| `CLAUDE_CODE_SUBAGENT_MODEL=inherit` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=0` | It counts as not set, so the mode picks the model; any value used to switch the defaults off | Use `quality` |
+| A `config.json` that is not a JSON object | Routing is off; it fell back to the defaults | Fix the file |
 
 For headless runs (`claude -p`) set `mode` in `config.json`, there are no buttons to press.
 

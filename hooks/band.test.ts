@@ -252,3 +252,25 @@ for (const [name, config, shown] of [['quality', '{"mode":"quality"}', 1], ['bal
     expect('C:/data/mode-models-notice' in files).toBe(true)
   })
 }
+
+test('an unreadable config shows no 0.25 notice and keeps it for after the fix', async ($, on) => {
+  const files: Record<string, string> = { [CONFIG_FILE]: '{nope' }
+  const { logs } = dataFs($, on, files)
+  on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
+  on('env.get', async () => ({ value: 'C:/cfg' }) as any)
+  await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: true } as any)
+  await (await mount($)).unmount()
+  expect(logs.filter((t) => /now picks the model/.test(t)).length).toBe(0)
+  expect('C:/data/mode-models-notice' in files).toBe(false)
+  files[CONFIG_FILE] = '{"mode":"quality"}'
+  await (await mount($)).unmount()
+  expect(logs.filter((t) => /now picks the model/.test(t)).length).toBe(1)
+})
+
+test('with auto off a weekly reading leaves a hand-edited mode alone', async ($, on) => {
+  const text = '{"mode":"balanced","manualMode":"quality","autoSwitch":false}'
+  const files: Record<string, string> = { [CONFIG_FILE]: text }
+  dataFs($, on, files)
+  await $.session.measure(limits(['seven_day', 15]))
+  expect(files[CONFIG_FILE]).toBe(text)
+})

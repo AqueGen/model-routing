@@ -276,12 +276,14 @@ async function runTurn(prompt, arm, workspace, timeoutMs, isFollowup, appendSyst
   ];
   if (arm === "with") argv.push("--plugin-dir", pluginRoot);
 
-  // CLAUDE_CODE_SUBAGENT_MODEL overrides the tier of every subagent, which is
+  // These variables override the tier or the effort of a run, which is
   // the thing several of these cases exist to measure. Whatever the operator has
   // set for their own work must not reach the experiment.
   const env = { ...process.env };
   delete env.CLAUDE_CODE_SUBAGENT_MODEL;
   delete env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
+  delete env.CLAUDE_CODE_EFFORT_LEVEL;
+  delete env.CLAUDE_CODE_SUBAGENT_EFFORT;
 
   // No `shell: true` - it concatenates argv, which mangles the prompt.
   const child = spawn(process.platform === "win32" ? "claude.exe" : "claude", argv, { cwd: workspace, env });

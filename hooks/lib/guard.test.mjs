@@ -124,3 +124,16 @@ test('redirect chains are followed, cycles and self-redirects ignored, matching 
   assert.equal(redirectTarget([['a', 'b'], ['b', 'a']], 'a'), null)
   assert.equal(redirectTarget([['a', 'a']], 'a'), null)
 })
+
+test('the bare-dispatch refusal offers only the tags its mode accepts, and honours a qualified exempt', () => {
+  const bare = (config, agent = 'general-purpose') => tagDecision({ agent, model: '', text: '', session: 'claude-opus-5-6', config: { ...defaultConfig(), bareDispatch: 'deny', ...config } })
+  assert.match(bare({ mode: 'strict' }), /\[opus: security\|money\|migration\]/)
+  assert.match(bare({ mode: 'balanced' }), /\[opus: asked\|retry\|/)
+  assert.equal(bare({ exempt: ['other:Explore'] }, 'other:Explore'), null)
+  assert.match(bare({ exempt: ['other:Explore'] }, 'different:Explore'), /bare Explore dispatch/)
+})
+
+test('an untagged opus implementer may drop the model even with bareDispatch deny', () => {
+  const config = { ...defaultConfig(), bareDispatch: 'deny' }
+  assert.match(tagDecision({ agent: 'implementer', model: 'opus', text: '', config }), /Otherwise drop model or pass model=sonnet/)
+})

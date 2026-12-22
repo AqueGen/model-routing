@@ -46,7 +46,12 @@ async function readConfig($) {
   try {
     const file = await configFile($)
     if (!file) return offConfig()
-    return (await $.fs.exists(file)) ? parseConfig(await $.fs.read(file)) : defaultConfig()
+    if (!(await $.fs.exists(file))) return defaultConfig()
+    const config = parseConfig(await $.fs.read(file))
+    if (!config.isBroken) return config
+    // Another session may be saving the file right now.
+    await $.clock.sleep(20)
+    return parseConfig(await $.fs.read(file))
   } catch {
     return offConfig()
   }
@@ -88,14 +93,14 @@ async function updateConfig($, change) {
 
 const applyAuto = ($) => stats.week == null ? undefined : updateConfig($, (c) => {
   const target = autoMode(c, stats.week)
-  return c.isOn && target !== c.mode ? { ...c, mode: target } : null
+  return c.isOn && c.autoSwitch && target !== c.mode ? { ...c, mode: target } : null
 })
 
 const pct = (v) => `${Math.round(v)}%`
 
 // Shown from the band, so a headless run cannot use the one showing up.
 async function showNotice($, config) {
-  if (!isNoticeDue) return
+  if (!isNoticeDue || config.isBroken) return
   isNoticeDue = false
   try {
     const file = await configFile($)
@@ -103,7 +108,7 @@ async function showNotice($, config) {
     const marker = file.replace(/config\.json$/, 'mode-models-notice')
     if (await $.fs.exists(marker)) return
     const text = (await $.fs.exists(file)) && modeModelsNotice(config)
-    await $.fs.write(marker, '')
+    if (!(await $.fs.write(marker, '', { ifVersion: 0 })).isSet) return
     if (text) $.ui.log(text)
   } catch {}
 }

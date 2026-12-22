@@ -62,7 +62,7 @@ Opus stays available, but each use needs a stated reason:
 - `general-purpose`, `Explore` and `implementer` (matched by name, with or without a plugin prefix), on opus or fable need an `[opus: ...]` [tag](#stating-a-reason-tags);
 - `model-routing:reviewer` with model `sonnet` or `haiku` is refused when the session runs on a higher model (on an opus session a sonnet `reviewer` is refused; on a sonnet session it is fine).
 
-A dispatch with no `model` is not refused in any mode, it gets the model from the table above. To refuse it instead, set `bareDispatch: "deny"`, see [Configuration](/guides/configuration).
+A `general-purpose` or `Explore` dispatch with no `model` is not refused in any mode, it gets the model from the table above. To refuse it instead, set `bareDispatch: "deny"`, see [Configuration](/guides/configuration).
 
 Use it for everyday work on a strong session model.
 
@@ -107,11 +107,11 @@ A dispatch described as `[opus: migration] backfill order totals` with `model: "
 ## The refusal text
 
 ```text
-model-routing: <agent> with model=<model> in routing mode '<mode>' needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet. Change the routing mode or turn routing off with the buttons above the prompt, or set "mode" in config.json in the plugin data directory.
+model-routing: <agent> with model=<model> in routing mode '<mode>' needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet. The user can change the routing mode or turn routing off with the buttons above the prompt, or set "mode" in config.json in the plugin data directory.
 ```
 
 ```text
-model-routing: routing mode '<mode>': <agent> (opus) is for final branch reviews only - add [final] or an [opus: <reason>] tag to the description, or use model-routing:task-reviewer for a per-task review. Change the routing mode or turn routing off with the buttons above the prompt, or set "mode" in config.json in the plugin data directory.
+model-routing: routing mode '<mode>': <agent> (opus) is for final branch reviews only - add [final] or an [opus: <reason>] tag to the description, or use model-routing:task-reviewer for a per-task review. The user can change the routing mode or turn routing off with the buttons above the prompt, or set "mode" in config.json in the plugin data directory.
 ```
 
 ## The band

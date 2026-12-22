@@ -16,7 +16,7 @@ export const DEFAULT_CONFIG = {
 export const defaultConfig = () => ({ ...DEFAULT_CONFIG, exempt: [], redirect: {}, fallback: [] })
 
 // For a config that cannot be read: nothing is refused or changed on settings the user may not have chosen.
-export const offConfig = () => ({ ...defaultConfig(), isOn: false })
+export const offConfig = () => ({ ...defaultConfig(), isOn: false, isBroken: true })
 
 const isMode = (v) => MODES.includes(v)
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
