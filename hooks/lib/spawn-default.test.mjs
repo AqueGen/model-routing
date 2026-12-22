@@ -38,7 +38,7 @@ test('built-ins with their own model and unknown agents are left alone', () => {
   assert.equal(run({ subagentType: 'web-fetch' }), null)
   assert.equal(run({ subagentType: 'statusline-setup' }), null)
   assert.equal(run({ subagentType: 'pre-push-reviewer', source: undefined }), null)
-  assert.equal(run({ subagentType: 'Plan' }), 'sonnet')
+  assert.equal(run({ subagentType: 'Plan' }), null)
 })
 
 test('a workflow agent with no type is unpinned only inside a workflow', () => {

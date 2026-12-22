@@ -30,7 +30,7 @@ Notes on the table:
 
 ## Automatic default
 
-A bare dispatch of `general-purpose`, `Explore`, `claude` or `Plan`, or of a user agent with no model pin (or `model: inherit`), runs on sonnet (Explore: haiku) when the session model is strictly above that target. This happens by itself, so do not pass `model` just to get it. It never raises a model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier. Workflow agents get this default only when the user set `workflowDefault` in the plugin's `config.json`.
+A bare dispatch of `general-purpose`, `Explore` or `claude`, or of a user agent with no model pin (or `model: inherit`), runs on sonnet (Explore: haiku) when the session model is strictly above that target. This happens by itself, so do not pass `model` just to get it. It never raises a model. The built-in `Plan` stays on the session model. It is skipped when the call passes `model`, or when `CLAUDE_CODE_SUBAGENT_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set. Pass `model` yourself when a task needs a different tier. Workflow agents get this default only when the user set `workflowDefault` in the plugin's `config.json`.
 
 ## When to go up
 

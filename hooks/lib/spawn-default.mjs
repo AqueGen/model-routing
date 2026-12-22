@@ -1,6 +1,6 @@
 import { tierOf } from './tiers.mjs'
 
-export const BARE = ['general-purpose', 'Explore', 'claude', 'Plan']
+export const BARE = ['general-purpose', 'Explore', 'claude']
 
 export const USER_SOURCES = ['user', 'userSettings']
 
