@@ -304,10 +304,28 @@ Results, Claude Code 2.1.330, 3 runs per arm, 2026-11-23 (aggregates in [`eviden
 | `implementer-multi-file` | opus (`--model opus`, the 0.16 multi-file trigger) | $0.445 ($0.421-0.458) | hidden tests 3/3 |
 | `implementer-single-file` | sonnet with `autoCompactWindow`/`maxTurns` (not shipped) | $0.110 | hidden tests 3/3 |
 | `implementer-single-file` | sonnet without them (PR #63 checkout) | $0.106 | hidden tests 3/3 |
-| `reviewer-seeded-bugs` | opus/medium (not shipped) | $0.231; $0.157 and $0.162 warm | 12/12 bugs |
-| `reviewer-seeded-bugs` | opus/high (PR #63 checkout) | $0.150 | 12/12 bugs |
+| `reviewer-seeded-bugs` | opus, pin set to medium (not shipped) | $0.231; $0.157 and $0.162 warm | 12/12 bugs |
+| `reviewer-seeded-bugs` | opus, pin set to high (PR #63 checkout) | $0.150 | 12/12 bugs |
 
-Sending the multi-file task to sonnet cost 53% less with every hidden test passing; every sonnet run was cheaper than every opus run. The context cap never triggers on tasks this size, so the single-file pair measures only that it costs nothing; whether it saves on long runs needs live data. Medium and high review both found every seeded bug; warm medium runs averaged $0.159 against $0.150 for high (the first medium run paid a cold cache), so medium was not cheaper and four planted bugs cannot tell the levels apart. On a small diff review cost is cache reads, not reasoning. The `reviewer` pin stays high and the context cap is not shipped until live data shows they pay.
+Sending the multi-file task to sonnet cost 53% less with every hidden test passing; every sonnet run was cheaper than every opus run. The context cap never triggers on tasks this size, so the single-file pair measures only that it costs nothing; whether it saves on long runs needs live data. The two `reviewer` rows are not a comparison of effort levels: the runner started the agent with `--agent`, which on 2.1.354 applies the agent's model but not its effort, so both most likely ran at the model's default. The context cap is not shipped until live data shows it pays.
+
+### Effort levels on Opus 5.6 and Sonnet 5.6
+
+The runner now passes the agent's effort pin as `--effort`, and `--effort <level>` overrides it. A subagent dispatched the normal way does get its pin (checked with a low and a high pin on 2.1.354).
+
+Results, Claude Code 2.1.354, 3 runs per arm, 2026-12-22 ([`effort-56.json`](evidence/README.md)):
+
+| Case | Model | Effort | Mean cost per run | Quality |
+| --- | --- | --- | ---: | --- |
+| `reviewer-seeded-bugs` | Opus 5.6 | low | $0.274; $0.192 without the cold first run | 12/12 bugs |
+| `reviewer-seeded-bugs` | Opus 5.6 | medium | $0.185 ($0.159-0.200) | 12/12 bugs |
+| `reviewer-seeded-bugs` | Opus 5.6 | high (shipped) | $0.199 ($0.180-0.213) | 12/12 bugs |
+| `implementer-single-file` | Sonnet 5.6 | low | $0.106 ($0.086-0.123) | hidden tests 3/3 |
+| `implementer-single-file` | Sonnet 5.6 | medium (shipped) | $0.115 ($0.110-0.119) | hidden tests 3/3 |
+| `implementer-multi-file` | Sonnet 5.6 | low | $0.212 ($0.197-0.237) | hidden tests 3/3 |
+| `implementer-multi-file` | Sonnet 5.6 | medium (shipped) | $0.221 ($0.198-0.261) | hidden tests 3/3 |
+
+Every run passed at every level, and the differences (4-8%) are smaller than the spread between runs of one arm. So a lower pin saves almost nothing on tasks this size, and these cases are too easy to show what it would cost in quality. The pins stay as they are.
 
 ## Next
 

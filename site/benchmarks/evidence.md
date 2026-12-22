@@ -19,6 +19,7 @@ trust.
 | `small-case-opus55-baseline.json` | the same case and CLI, no-plugin arm: 2/2 stayed in the main session, 2/2 correct, $0.099 per run |
 | `wide-case-opus55-no-nudge-anchor.json` | `traces-a-flow-end-to-end` on Opus 5.5, Claude Code 2.1.330, with the 2021-byte 0.17 working anchor, plugin arm: 2/2 stayed in the main session, 2/2 correct, $2.119 per run |
 | `wide-case-opus55-baseline.json` | the same case and CLI; its no-plugin arm is the $2.094 baseline (2/2 inline, 2/2 correct). Its plugin arm ran while the 0.17 anchor was still being edited - use the file above for that arm |
+| `effort-56.json` | `reviewer-seeded-bugs` at low, medium and high on Opus 5.6, `implementer-single-file` and `implementer-multi-file` at low and medium on Sonnet 5.6, Claude Code 2.1.354, 3 runs each: every run passed. An array of seven aggregates, one per arm |
 | `implementer-multi-sonnet.json` | `implementer-multi-file`, implementer on sonnet/medium with the unshipped context cap, Claude Code 2.1.330: 3/3 hidden tests, $0.239 / $0.190 / $0.198 |
 | `implementer-multi-opus.json` | the same case with `--model opus`, PR #63 checkout: 3/3 hidden tests, $0.457 / $0.458 / $0.421 |
 | `implementer-single-sonnet-capped.json` | `implementer-single-file`, implementer with the unshipped context cap: 3/3 hidden tests, $0.110 mean |
