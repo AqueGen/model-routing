@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.2](https://github.com/AqueGen/model-routing/compare/v0.24.1...v0.24.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* price Opus 5.6 and Sonnet 5.6 at their own rates ([#99](https://github.com/AqueGen/model-routing/issues/99)) ([55b8bcc](https://github.com/AqueGen/model-routing/commit/55b8bcc3e24b3829e33d6e68c228db8930f8b3ca))
+
 ## [0.24.1](https://github.com/AqueGen/model-routing/compare/v0.24.0...v0.24.1) (2026-12-15)
 
 
