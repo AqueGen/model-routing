@@ -55,6 +55,13 @@ test('an unpriced subagent is named and counted, outside both sums', () => {
   assert.equal(bandText(addSubagentStep(emptyLedger(), 'a1', { ...sonnetStep, model: 'claude-x-9' }, 'claude-opus-5-5')), 'model-routing: 1 x-9 - not priced')
 })
 
+test('an agent that changes model mid-run keeps both its cost and its unpriced step', () => {
+  const x = { ...sonnetStep, model: 'claude-x-9' }
+  const run = (...steps) => bandText(steps.reduce((l, s) => addSubagentStep(l, 'a1', s, 'claude-opus-5-5'), emptyLedger()))
+  assert.match(run(x, sonnetStep), /^model-routing: 1 sonnet - API \$0\.\d\d vs \$0\.\d\d at parent, 1 not priced$/)
+  assert.match(run(sonnetStep, x), /^model-routing: 1 x-9 - API \$0\.\d\d vs \$0\.\d\d at parent, 1 not priced$/)
+})
+
 test('an unknown or unpriced parent shows only what ran', () => {
   assert.match(bandText(addSubagentStep(emptyLedger(), 'a1', sonnetStep, null)), /^model-routing: 1 sonnet - API \$0\.\d\d$/)
   assert.match(bandText(addSubagentStep(emptyLedger(), 'a1', sonnetStep, 'claude-x-9')), /^model-routing: 1 sonnet - API \$0\.\d\d$/)

@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, isExempt } from './config-core.mjs'
-import { costOf, isPriced, LONG_PROMPT, volOf } from './prices.mjs'
+import { costOf, LONG_PROMPT, volOf } from './prices.mjs'
 import { isAboveSession } from './tiers.mjs'
 
 // One API response as the price table takes it. The 5m/1h split is optional on the wire; the part without one bills as 5m.
@@ -16,7 +16,7 @@ export function volumeOf(u) {
   return volOf(v) > LONG_PROMPT ? { ...v, long: { ...v } } : v
 }
 
-export const emptyLedger = () => ({ agents: {}, actual: 0, compared: 0, atParent: 0, uncompared: false, over: {} })
+export const emptyLedger = () => ({ agents: {}, actual: 0, compared: 0, atParent: 0, uncompared: false, over: {}, unpriced: {} })
 
 // `parentModel` is the main thread's model when the response arrived, so a later /model does not reprice history.
 export function addSubagentStep(ledger, agentId, usage, parentModel, agentType = null) {
@@ -25,7 +25,7 @@ export function addSubagentStep(ledger, agentId, usage, parentModel, agentType =
   const agents = { ...ledger.agents, [id]: model }
   const v = volumeOf(usage)
   const ran = costOf(model, v)
-  if (ran === null) return { ...ledger, agents }
+  if (ran === null) return { ...ledger, agents, unpriced: { ...ledger.unpriced, [id]: true } }
   const parent = costOf(parentModel, v)
   if (parent === null) return { ...ledger, agents, actual: ledger.actual + ran, uncompared: true }
   const prev = ledger.over?.[id]
@@ -64,9 +64,9 @@ export function bandText(ledger, opts = {}) {
   const models = Object.values(ledger.agents)
   if (!models.length) return null
   const mix = mixOf(models)
-  const unpriced = models.filter((m) => !isPriced(m)).length
+  const unpriced = Object.keys(ledger.unpriced ?? {}).length
   const tail = unpriced ? `, ${unpriced} not priced` : ''
-  if (unpriced === models.length) return `model-routing: ${mix} - not priced`
+  if (unpriced && !ledger.actual) return `model-routing: ${mix} - not priced`
   let money
   if (ledger.uncompared) money = `API ${usd(ledger.actual)}`
   else if (Math.abs(ledger.atParent - ledger.compared) < 1e-9) money = `API ${usd(ledger.actual)}, same as parent`
