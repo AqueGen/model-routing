@@ -5,13 +5,15 @@ adds no dispatches, so everything you do not delegate runs on the session
 model - pick it for the work you keep there, and let the agents price the
 work you do delegate. That makes the balanced default:
 
-- **Session model: Opus.** Near-frontier reasoning for the decisions that
-  cascade through everything downstream, without paying the very top tier
-  on every turn. Reserve
-  the strongest tier (Fable/Mythos-class) for sessions that are *entirely*
-  hard reasoning - a thorny architecture day or a subtle debugging hunt -
-  where the whole session sits in the seat that tier is worth. Drop to a
-  **Sonnet** session for pure-implementation days with no hard decisions.
+- **Session model: Opus.** Strong reasoning for the decisions that cascade
+  through everything downstream. Drop to a **Sonnet** session for
+  pure-implementation days with no hard decisions.
+- **Fable 5.2 is no longer the step up for hard days.** In the
+  [Opus 5.6 launch post](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
+  Opus 5.6 scores above Fable 5.2 on every benchmark that lists both, at
+  half the input and output price. For a hard session raise the effort on Opus 5.6
+  first, and pick Fable only if your own work shows a gain. These are
+  Anthropic's figures; this site has not measured the two against each other.
 - **Effort: medium** as the everyday session setting - a deliberate step
   DOWN from Claude Code's per-model default of high (Fable 5.2, Opus
   and Sonnet 5.5 and 5.6, and Haiku 5.5 excepted: there medium already IS the default; Opus 4.7 defaults to xhigh). Use **high** for sessions
@@ -24,12 +26,14 @@ Rule of thumb: pick the session tier for the *hardest thing the main
 session does*. The plugin adds no dispatches, so only work you or a skill
 send to a subagent leaves that tier.
 
-Generation jumps are free: agent pins name model FAMILIES (opus, sonnet,
+Generation jumps need no plugin update: agent pins name model FAMILIES (opus, sonnet,
 haiku), so when a new family member ships (Opus 5.5 -> Opus 5.6,
 Sonnet 5.5 -> Sonnet 5.6), reviewer, the sonnet-pinned agents and every
-`model=opus` escalation upgrade automatically on the Anthropic API - no
-plugin update, no config change (the 5.6 models need Claude Code v2.1.354
-or later). The cloud platforms still resolve `haiku` to Haiku 4.5, so the figures below are first-party ones. Prices and every
+`model=opus` escalation upgrade automatically on the Anthropic API (the 5.6
+models need Claude Code v2.1.354 or later). On Enterprise plans both 5.6
+models are off until an admin turns them on. An effort level or auto-compact window
+you saved for a 5.5 model does not carry over to 5.6: set it again with
+`/effort` or `/autocompact`. The cloud platforms still resolve `haiku` to Haiku 4.5, so the figures below are first-party ones. Prices and every
 rule derived from them do not follow the alias, though: the stats price
 table and the cost-driven exceptions above need a check on each launch.
 `/model-routing:stats` shows which
@@ -68,21 +72,29 @@ These are Claude Code's own settings, no plugin involved.
 ### Dynamic workflows
 
 A workflow run spawns subagents per stage, so its cost scales with
-fan-out rather than with your session. Two settings decide most of it
+fan-out rather than with your session. These settings decide most of it
 ([dynamic workflows](https://code.claude.com/docs/en/workflows)):
 
-- **Dynamic workflow size** in `/config` defaults to `medium` (under 15
-  agents) on Claude Code 2.1.219 and later; older versions defaulted to
-  `unrestricted`. The values are `small` under 5, `medium` under 15,
-  `large` under 50. It steers the fan-out before a run starts and needs
+- **Dynamic workflow size** in `/config` (or the `workflowSizeGuideline`
+  key in any settings file) defaults to `medium`, and to `small` on a Pro
+  plan. The values are `small` under 5 agents, `medium` under 10 (15 before
+  v2.1.271), `large` under 50, and `unrestricted`. It steers the fan-out before a run starts and needs
   no plugin - but it is advice, not a cap: a prompt that calls for a
-  different scale still overrides it, and the runtime caps (16
-  concurrent, 1000 per run) are the only hard limits. Choosing a value
+  different scale still overrides it. The hard limits are 1000 agents per
+  run and 16 at once; `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` changes
+  the second one (1 to 256). Choosing a value
   yourself also moves the `Large workflow` warning to that agent count
   (the other trigger, a projected 1.5M tokens, stays), which cuts both
   ways: `small` warns earlier, `large` warns later, at 50. The warning
   tracks the choice, not the value: leave the setting untouched and it
   stays at 25, even though the default value is `medium`.
+- **`CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL`** (v2.1.296 or later) runs every
+  workflow agent on one model and leaves other subagents alone. The plugin's
+  automatic default does not reach workflow agents, so this guards against a
+  workflow that runs entirely on your session model. It is blunt: in a test on
+  2.1.354 it also replaced a `model` set in the script, so do not combine it
+  with per-stage models. It is in the
+  [changelog](https://code.claude.com/docs/en/changelog) but not in the docs yet.
 - **Ultracode** (`/effort ultracode`) is the deliberate opposite:
   `xhigh` effort plus automatic workflow planning for every substantial
   task, and it suppresses the large-run warning because switching it on
@@ -92,5 +104,6 @@ fan-out rather than with your session. Two settings decide most of it
   of trying to keep the fan-out small.
 
 Inside a script, every `agent()` call without `model`/`effort` opts
-inherits the session model at session effort - see the skill's Workflows
+inherits the session model at session effort; with a `model` other than the
+session's and no `effort`, it runs at that model's own level - see the skill's Workflows
 chapter for the full set of rules.
