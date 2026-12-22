@@ -5,7 +5,7 @@ Read this before installing, because the honest answer has two halves and
 
 **A subagent is not free.** It starts with an empty context, so everything it
 reads is a cache *write*, while your main session pays cache *read* - 12.5x
-cheaper, 25x on Opus 5.5 and Sonnet 5.5, 50x on Fable and Mythos 5.2 and 5.1 - for what it already has. Delegation converts cheap re-reads into
+cheaper, 25x on Opus and Sonnet 5.5 and 5.6, 50x on Fable and Mythos 5.2 and 5.1 - for what it already has. Delegation converts cheap re-reads into
 expensive first-reads, and that bill lands whether or not this plugin is
 installed.
 
@@ -89,7 +89,7 @@ The honest reading: the automatic half is fully attributable, the behavioural ha
 
 For the behavioural half there is now a control group, just a much smaller one: [`evals/`](/benchmarks/evals) runs the same question with and without the plugin loaded. Up to 0.16 the plugin arm delegated a codebase question to `scout` in 3 of 3 runs and the plugin-free arm in 0 of 3, grepping inline despite having `Explore` available. That push was the cost described above, so since 0.17 the case grades the opposite: the plugin arm should answer inline like the baseline.
 
-The money is a more interesting answer than "it saves". On a wide-reading question across a four-turn session, the expensive tier drops either way - opus spend down 14%, its input volume down about 25% - but up to 0.16 the shipped configuration ended up **23% more expensive in total than not having the plugin at all**, because it caused the dispatch and a fresh subagent pays cache *write* for everything it reads while a main session pays cache *read*, 12.5x cheaper (25x on Opus 5.5 and Sonnet 5.5, 50x on Fable and Mythos 5.2 and 5.1), for what it already has. That is why 0.17 stopped causing dispatches and only prices the ones that happen.
+The money is a more interesting answer than "it saves". On a wide-reading question across a four-turn session, the expensive tier drops either way - opus spend down 14%, its input volume down about 25% - but up to 0.16 the shipped configuration ended up **23% more expensive in total than not having the plugin at all**, because it caused the dispatch and a fresh subagent pays cache *write* for everything it reads while a main session pays cache *read*, 12.5x cheaper (25x on Opus and Sonnet 5.5 and 5.6, 50x on Fable and Mythos 5.2 and 5.1), for what it already has. That is why 0.17 stopped causing dispatches and only prices the ones that happen.
 
 Running that same question with `scout` pinned to haiku (Haiku 4.5) lands about a tenth *below* the no-plugin baseline - which looked like the fix until the tier was asked something subtler. On a question whose code contains a confident-looking wrong answer, Haiku 4.5 took the bait once in three runs and sonnet in none. Three runs cannot pin a failure rate, and the pin did not stay on sonnet because of the rate: it stayed because the failure is asymmetric, since a wrong answer sends the main session back to read the files itself and costs more than the cheaper tier saves. What the two results together support is a split rather than a pin change - breadth to `surveyor` (haiku), judgement to `scout` (sonnet). [`evals/README.md`](/benchmarks/evals) carries the numbers, the arithmetic, and the three isolation attempts that produced numbers worth throwing away.
 
