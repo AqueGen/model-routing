@@ -5,29 +5,31 @@ export const DEFAULT_CONFIG = {
   bareDispatch: 'warn',
   exempt: [],
   isOn: true,
-  mode: 'quality',
-  manualMode: 'quality',
+  mode: 'balanced',
+  manualMode: 'balanced',
   autoSwitch: false,
   showStats: true,
   redirect: {},
   fallback: [],
-  workflowDefault: false,
 }
 
 export const defaultConfig = () => ({ ...DEFAULT_CONFIG, exempt: [], redirect: {}, fallback: [] })
 
+// For a config that cannot be read: nothing is refused or changed on settings the user may not have chosen.
+export const offConfig = () => ({ ...defaultConfig(), isOn: false })
+
 const isMode = (v) => MODES.includes(v)
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-// Never throws: anything missing, unparseable or wrongly typed falls back to the default for that field.
+// Never throws: a missing or wrongly typed field gets its default; text that is not a JSON object turns routing off.
 export function parseConfig(text) {
   let raw
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
-    return defaultConfig()
+    return offConfig()
   }
-  if (!raw || typeof raw !== 'object') return defaultConfig()
+  if (!isPlainObject(raw)) return offConfig()
   const mode = isMode(raw.mode) ? raw.mode : DEFAULT_CONFIG.mode
   return {
     aboveSession: raw.aboveSession === 'off' || raw.aboveSession === 'warn' ? raw.aboveSession : DEFAULT_CONFIG.aboveSession,
@@ -42,7 +44,6 @@ export function parseConfig(text) {
       ? Object.fromEntries(Object.entries(raw.redirect).filter(([, v]) => typeof v === 'string'))
       : {},
     fallback: Array.isArray(raw.fallback) ? [...new Set(raw.fallback.filter((x) => typeof x === 'string' && x))] : [],
-    workflowDefault: typeof raw.workflowDefault === 'boolean' ? raw.workflowDefault : DEFAULT_CONFIG.workflowDefault,
   }
 }
 

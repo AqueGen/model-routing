@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_CONFIG, autoMode, defaultConfig, parseConfig } from './config-core.mjs'
+import { DEFAULT_CONFIG, autoMode, defaultConfig, offConfig, parseConfig } from './config-core.mjs'
 
-test('empty, invalid and non-object input give the defaults', () => {
-  for (const text of ['', '{not json', 'null', '5', '"x"']) assert.deepEqual(parseConfig(text), DEFAULT_CONFIG, text)
-  assert.equal(DEFAULT_CONFIG.mode, 'quality')
-  assert.equal(DEFAULT_CONFIG.manualMode, 'quality')
+test('empty, invalid and non-object input turn routing off; an empty object gives the defaults', () => {
+  for (const text of ['', '{not json', 'null', '5', '"x"', '[1]']) assert.deepEqual(parseConfig(text), offConfig(), text)
+  assert.equal(offConfig().isOn, false)
+  assert.deepEqual(parseConfig('{}'), DEFAULT_CONFIG)
+  assert.equal(DEFAULT_CONFIG.mode, 'balanced')
+  assert.equal(DEFAULT_CONFIG.manualMode, 'balanced')
   assert.equal(DEFAULT_CONFIG.isOn, true)
   assert.equal(DEFAULT_CONFIG.autoSwitch, false)
 })
@@ -25,12 +27,6 @@ test('each wrong-typed field falls back on its own', () => {
   assert.deepEqual(c, { ...defaultConfig(), bareDispatch: 'deny' })
   assert.deepEqual(parseConfig('{"redirect":{"a":"b","c":5}}').redirect, { a: 'b' })
   assert.equal(parseConfig('{"mode":"strict","manualMode":"nope"}').manualMode, 'strict')
-})
-
-test('workflowDefault is off unless the file says true', () => {
-  assert.equal(parseConfig('{}').workflowDefault, false)
-  assert.equal(parseConfig('{"workflowDefault":"yes"}').workflowDefault, false)
-  assert.equal(parseConfig('{"workflowDefault":true}').workflowDefault, true)
 })
 
 test('fallback parses to unique non-empty strings in order, else []', () => {

@@ -1420,14 +1420,23 @@ test("no advice with a model param, on a sonnet session, or under the env defaul
   }
 });
 
-test("no spawn record: inherit and 0 in the env silence the advice as they skip the mod, and are not reported", () => {
+test("no spawn record: inherit and 0 in the env count as not set, so the advice shows and they are not reported", () => {
   for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: "inherit" }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }]) {
     const r = hook({ env });
     try {
-      assert.equal(r.out, "");
+      assert.match(r.out, /Pass model \\"sonnet\\"/);
       assert.equal(r.log[0].env, undefined);
       assert.equal(r.log[0].envForce, undefined);
     } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+  }
+});
+
+test("quality, routing off and an unreadable config silence the advice, with and without a spawn record", () => {
+  for (const spawn of [undefined, "claude-opus-5-5"]) {
+    for (const config of [{ mode: "quality" }, { isOn: false }, [1]]) {
+      const r = hook({ spawn, config });
+      try { assert.equal(r.out, "", JSON.stringify({ spawn, config })); } finally { rmSync(r.cfg, { recursive: true, force: true }); }
+    }
   }
 });
 

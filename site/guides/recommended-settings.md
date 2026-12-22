@@ -67,7 +67,7 @@ These are Claude Code's own settings, no plugin involved.
 - To keep it after that, set `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` and restart Claude Code (v2.1.353 or later).
 - Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch. They land in `/usage`.
 
-**A mid-session `/model` switch** changes what bare dispatches inherit, because a subagent's model is resolved when Claude starts it. Pinned agents keep their pin; the automatic default compares against whatever the session model is at that moment.
+**A mid-session `/model` switch** changes what bare dispatches inherit, because a subagent's model is resolved when Claude starts it. Pinned agents keep their pin; the routing mode compares against whatever the session model is at that moment.
 
 ### Dynamic workflows
 
@@ -88,17 +88,17 @@ fan-out rather than with your session. These settings decide most of it
   ways: `small` warns earlier, `large` warns later, at 50. The warning
   tracks the choice, not the value: leave the setting untouched and it
   stays at 25, even though the default value is `medium`.
-- **`workflowDefault: true`** in the plugin's `config.json` (v2.1.300 or
-  later, off by default) moves workflow agents that name no model to `sonnet`
-  when your session model is above it, and leaves stages that name one alone.
-  Turn it on if you run workflows from an Opus or Fable session and accept
-  `sonnet` for every unnamed stage, the final synthesis included. See
-  [Workflow agents](/guides/configuration#workflow-agents).
+- **The routing mode `economy` or `strict`** (v2.1.300 or later) moves
+  workflow agents that name no model to `sonnet` when your session model is
+  above it, and leaves stages that name one alone. That includes the final
+  synthesis of a script you did not write. `balanced` and `quality` leave
+  workflow agents on the session model. See
+  [Workflow agents](/guides/routing-modes#workflow-agents).
 - **`CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL`** (v2.1.296 or later) runs every
   workflow agent on one model and leaves other subagents alone. It is blunter
-  than `workflowDefault`: in a test on 2.1.354 it also replaced a `model` set
-  in the script, so do not combine it with per-stage models. Setting it turns
-  `workflowDefault` off. It is in the
+  than a routing mode: in a test on 2.1.354 it also replaced a `model` set
+  in the script, so do not combine it with per-stage models. While it names a
+  model, the routing mode leaves workflow agents alone. It is in the
   [changelog](https://code.claude.com/docs/en/changelog) but not in the docs yet.
 - **Ultracode** (`/effort ultracode`) is the deliberate opposite:
   `xhigh` effort plus automatic workflow planning for every substantial
@@ -109,7 +109,7 @@ fan-out rather than with your session. These settings decide most of it
   of trying to keep the fan-out small.
 
 Inside a script, every `agent()` call without `model`/`effort` opts
-inherits the session model at session effort, unless `workflowDefault` is on;
-with a `model` other than the
+inherits the session model at session effort, except in the routing modes
+`economy` and `strict`, which put it on `sonnet`; with a `model` other than the
 session's and no `effort`, it runs at that model's own level - see the skill's Workflows
 chapter for the full set of rules.

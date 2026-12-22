@@ -15,13 +15,13 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isExempt, defaultConfig, parseConfig } from "./lib/config-core.mjs";
+import { isExempt, defaultConfig, offConfig, parseConfig } from "./lib/config-core.mjs";
 import { bareDispatchAdvice, bareDispatchText } from "./lib/bare-dispatch.mjs";
 import { configDir } from "./lib/config.mjs";
 import { userAgentPins } from "./lib/user-agents.mjs";
 import { aboveSessionNotice, shortModel } from "./lib/notice.mjs";
 import { costOf, LONG_PROMPT, PRICES_ASOF, volOf } from "./lib/prices.mjs";
-import { BARE, defaultModelFor } from "./lib/spawn-default.mjs";
+import { BARE, defaultModelFor, modeModel } from "./lib/spawn-default.mjs";
 import { exploreModel, tierOf } from "./lib/tiers.mjs";
 import { firstModelIn, lastModelIn, readSlice } from "./lib/transcript.mjs";
 
@@ -560,9 +560,9 @@ try {
   appendFileSync(file, JSON.stringify(entry) + "\n");
 
   let config = defaultConfig();
-  try { config = parseConfig(readFileSync(join(dataDir(), "config.json"), "utf-8")); } catch {}
+  try { config = parseConfig(readFileSync(join(dataDir(), "config.json"), "utf-8")); } catch (err) { if (err?.code !== "ENOENT") config = offConfig(); }
   let advice = null;
-  if (config.bareDispatch === "warn" && !isExempt(config, agent)) {
+  if (config.bareDispatch === "warn" && !isExempt(config, agent) && modeModel(config, { subagentType: agent })) {
     if (!ran) {
     const pins = userAgentPins(join(configDir(), "agents"));
     const target = defaultModelFor({
@@ -572,6 +572,7 @@ try {
       source: !event.cwd || projectDefines(event.cwd, agent) ? undefined : pins[agent] ? "user" : BARE.includes(agent) ? "built-in" : undefined,
       userPins: pins,
       env: { CLAUDE_CODE_SUBAGENT_MODEL: process.env.CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE },
+      config,
     });
     if (target) {
       const inherited = agent === "Explore" ? exploreModel(session) : session;

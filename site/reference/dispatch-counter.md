@@ -36,7 +36,7 @@ Coverage note: dispatch counts see Agent-tool dispatches only (the hook matches 
 
 ## The dispatch report
 
-Each dispatch is judged against the session model it was dispatched from: ran cheaper, ran at the session tier, ran above it, or not comparable (a model or session family the tier table does not know). The model a dispatch ran on is the one the mod recorded when it applied the automatic default or saw the pin; without that record the report reconstructs it in the harness order: `model` param, frontmatter pin, `CLAUDE_CODE_SUBAGENT_MODEL`, session model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides every param and pin, and those rows read `agent (forced=...)`.
+Each dispatch is judged against the session model it was dispatched from: ran cheaper, ran at the session tier, ran above it, or not comparable (a model or session family the tier table does not know). The model a dispatch ran on is the one the mod recorded when it applied the routing mode's model or saw the pin; without that record the report reconstructs it in the harness order: `model` param, frontmatter pin, `CLAUDE_CODE_SUBAGENT_MODEL`, session model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` overrides every param and pin, and those rows read `agent (forced=...)`.
 
 A pin is not a cap. A pinned agent runs its pin on any session model, so a `reviewer` on a sonnet session shows up in "Ran ABOVE the session tier", counted, with nothing hidden. That section is descriptive: it says what ran where, and leaves the judgment to you.
 

@@ -1,13 +1,15 @@
 import { redirectTarget, tagDecision } from './lib/guard.mjs'
 import { parseAgentPin } from './lib/agent-pin.mjs'
-import { USER_SOURCES, defaultModelFor } from './lib/spawn-default.mjs'
-import { MODES, autoMode, defaultConfig, parseConfig } from './lib/config-core.mjs'
+import { USER_SOURCES, defaultModelFor, isTruthyVar } from './lib/spawn-default.mjs'
+import { MODES, autoMode, defaultConfig, offConfig, parseConfig } from './lib/config-core.mjs'
 import { migrateLegacy } from './lib/migrate.mjs'
 import { addSubagentStep, bandText, emptyLedger } from './lib/ledger.mjs'
+import { modeModelsNotice } from './lib/notice.mjs'
 
 let ledger = emptyLedger()
 let sessionModel = null
 let keptLogged = false
+let isNoticeDue = false
 const sources = new Map()
 const types = new Map()
 const stats = { five: null, week: null }
@@ -43,9 +45,10 @@ async function configFile($) {
 async function readConfig($) {
   try {
     const file = await configFile($)
-    return file && (await $.fs.exists(file)) ? parseConfig(await $.fs.read(file)) : defaultConfig()
+    if (!file) return offConfig()
+    return (await $.fs.exists(file)) ? parseConfig(await $.fs.read(file)) : defaultConfig()
   } catch {
-    return defaultConfig()
+    return offConfig()
   }
 }
 
@@ -90,6 +93,21 @@ const applyAuto = ($) => stats.week == null ? undefined : updateConfig($, (c) =>
 
 const pct = (v) => `${Math.round(v)}%`
 
+// Shown from the band, so a headless run cannot use the one showing up.
+async function showNotice($, config) {
+  if (!isNoticeDue) return
+  isNoticeDue = false
+  try {
+    const file = await configFile($)
+    if (!file) return
+    const marker = file.replace(/config\.json$/, 'mode-models-notice')
+    if (await $.fs.exists(marker)) return
+    const text = (await $.fs.exists(file)) && modeModelsNotice(config)
+    await $.fs.write(marker, '')
+    if (text) $.ui.log(text)
+  } catch {}
+}
+
 const refresh = ($) => { try { $.ui.invalidate('ui.render') } catch {} }
 
 async function logSpawn($, entry) {
@@ -107,12 +125,11 @@ export function register(on) {
   })
 
   on('agent.spawn', async ($, e0, next) => {
-    if (e0.resume || (e0.workflow && !(await readConfig($)).workflowDefault)) return next(e0)
+    if (e0.resume) return next(e0)
     let e = e0
     let input = e
-    let config = defaultConfig()
     try {
-      config = await readConfig($)
+      const config = await readConfig($)
       const target = config.isOn && !e.workflow ? redirectTarget(Object.entries(config.redirect), e.subagentType) : null
       if (target) e = input = { ...e, subagentType: target }
       const seen = sources.get(e.subagentType)
@@ -135,10 +152,10 @@ export function register(on) {
         config,
         session: e.parentModel,
         env: (env.CLAUDE_CODE_SUBAGENT_MODEL ?? '').trim(),
-        envForce: ['1', 'true', 'yes', 'on'].includes((env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ?? '').trim().toLowerCase()),
+        envForce: isTruthyVar(env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE),
       })
       if (deny) return { deny }
-      const model = defaultModelFor({ ...e, source, userPins: pins, env })
+      const model = defaultModelFor({ ...e, source, userPins: pins, env, config })
       if (model) input = { ...e, model }
     } catch { input = e }
     const result = await next(input)
@@ -207,6 +224,8 @@ export function register(on) {
     } catch (err) {
       try { $.ui.log(`model-routing migration failed: ${err?.message ?? err}`, { to: 'debug' }) } catch {}
     }
+    isNoticeDue = true
+    refresh($)
     return next(e)
   })
 
@@ -221,6 +240,7 @@ export function register(on) {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props?.hasSurvey) return next(e)
     const config = await readConfig($)
+    await showNotice($, config)
     const { Box, Button, Text } = $.ui.resolve(e)
     const toggle = (key, label, isOn, change) => Button({
       key,

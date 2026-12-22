@@ -36,17 +36,23 @@ test('balanced denies an untagged opus spawn', async ($, on) => {
   expect(r.deny).not.toMatch(/\/config/)
 })
 
-test('quality (default) checks nothing', async ($, on) => {
+test('quality checks nothing and leaves a bare dispatch alone', async ($, on) => {
   expect((await spawn($, on, { model: 'opus' }, cfg('quality'))).model).toBe('opus')
+  await $.agent.spawn({ tool_use_id: 'tu2', prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5' } as any)
+  expect(last.model).toBeUndefined()
 })
 
-test('a missing config checks nothing', async ($, on) => {
-  expect((await spawn($, on, { model: 'opus' }, {})).model).toBe('opus')
+test('a missing config means balanced', async ($, on) => {
+  expect((await spawn($, on, { model: 'opus' }, {})).deny).toMatch(/routing mode 'balanced' needs a stated reason/)
 })
 
-test('a broken config checks nothing', async ($, on) => {
-  expect((await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: '{nope' })).model).toBe('opus')
-})
+for (const text of ['{nope', '[]', 'null']) {
+  test(`a broken config (${text}) checks and changes nothing`, async ($, on) => {
+    expect((await spawn($, on, { model: 'opus' }, { [`${DATA}/config.json`]: text })).model).toBe('opus')
+    await $.agent.spawn({ tool_use_id: 'tu2', prompt: 'p', description: 'x', subagentType: 'general-purpose', parentModel: 'claude-opus-5-5' } as any)
+    expect(last.model).toBeUndefined()
+  })
+}
 
 test('isOn false turns the check off', async ($, on) => {
   expect((await spawn($, on, { model: 'opus' }, cfg('strict', ',"isOn":false'))).model).toBe('opus')
@@ -80,8 +86,8 @@ test('a forced subagent model env leaves the spawn alone', async ($, on) => {
   expect(r.model).toBe('claude-opus-5-5')
 })
 
-test('in balanced a bare dispatch is refused before the default', async ($, on) => {
-  expect((await spawn($, on, {}, cfg('balanced'))).deny).toMatch(/bare general-purpose dispatch/)
+test('in balanced a bare dispatch runs on sonnet, not refused', async ($, on) => {
+  expect((await spawn($, on, {}, cfg('balanced'))).model).toBe('sonnet')
 })
 
 test('in balanced a tagged opus passes', async ($, on) => {
@@ -158,34 +164,38 @@ test('bareDispatch deny with the agent exempt lets the default apply', async ($,
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"bareDispatch":"deny","exempt":["general-purpose"]}' })).model).toBe('sonnet')
 })
 
-test('economy refuses a bare general-purpose dispatch under opus with the 0.20.1 text', async ($, on) => {
-  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: retry\|security\|money\|migration\|concurrency\] tag/)
+test('economy with bareDispatch deny refuses a bare dispatch and names the tag', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"deny"}' })).deny).toMatch(/a bare general-purpose dispatch runs on .*In routing mode 'economy' opus needs an \[opus: retry\|security\|money\|migration\|concurrency\] tag/)
 })
 
 test('economy with bareDispatch off lets the default apply', async ($, on) => {
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","bareDispatch":"off"}' })).model).toBe('sonnet')
 })
 
-test('economy with isOn false lets the default apply', async ($, on) => {
-  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","isOn":false}' })).model).toBe('sonnet')
+test('isOn false leaves a bare dispatch alone', async ($, on) => {
+  expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"economy","isOn":false}' })).model).toBe('claude-opus-5-5')
 })
 
 test('quality with bareDispatch deny refuses a bare dispatch', async ($, on) => {
   expect((await spawn($, on, {}, { [`${DATA}/config.json`]: '{"mode":"quality","bareDispatch":"deny"}' })).deny).toMatch(/bare general-purpose dispatch/)
 })
 
-test('a workflow spawn is never denied, redirected or defaulted', async ($, on) => {
-  const files = cfg('economy', ',"bareDispatch":"deny","redirect":{"general-purpose":"other"}')
-  const r = await spawn($, on, { workflow: true }, files)
-  expect(r.deny).toBeUndefined()
-  expect(last.subagentType).toBe('general-purpose')
-  expect(last.model).toBeUndefined()
-  expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
-})
+const WF = { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }
 
-test('workflowDefault gives a bare workflow agent sonnet and nothing else', async ($, on) => {
-  const files = cfg('economy', ',"workflowDefault":true,"bareDispatch":"deny","redirect":{"workflow-subagent":"other","general-purpose":"other"}')
-  const r = await spawn($, on, { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }, files)
+for (const mode of ['quality', 'balanced']) {
+  test(`${mode} leaves workflow agents alone`, async ($, on) => {
+    const files = cfg(mode, ',"bareDispatch":"deny","redirect":{"general-purpose":"other"}')
+    const r = await spawn($, on, { workflow: WF.workflow }, files)
+    expect(r.deny).toBeUndefined()
+    expect(last.subagentType).toBe('general-purpose')
+    expect(last.model).toBeUndefined()
+    expect(files[`${DATA}/spawns/tu1.json`]).toBeUndefined()
+  })
+}
+
+test('economy gives an untyped workflow agent sonnet and nothing else', async ($, on) => {
+  const files = cfg('economy', ',"bareDispatch":"deny","redirect":{"workflow-subagent":"other"}')
+  const r = await spawn($, on, WF, files)
   expect(r.deny).toBeUndefined()
   expect(last.subagentType).toBe('workflow-subagent')
   expect(last.model).toBe('sonnet')
@@ -193,17 +203,16 @@ test('workflowDefault gives a bare workflow agent sonnet and nothing else', asyn
 })
 
 for (const [subagentType, model] of [['general-purpose', 'sonnet'], ['Explore', 'haiku']]) {
-  test(`workflowDefault gives a workflow's ${subagentType} ${model} and never refuses it`, async ($, on) => {
-    const r = await spawn($, on, { subagentType, workflow: { runId: 'wf_1', agentIndex: 1 } }, cfg('economy', ',"workflowDefault":true'))
+  test(`economy gives a workflow's ${subagentType} ${model} and never refuses it`, async ($, on) => {
+    const r = await spawn($, on, { subagentType, workflow: WF.workflow }, cfg('economy', ',"bareDispatch":"deny"'))
     expect(r.deny).toBeUndefined()
     expect(last.model).toBe(model)
   })
 }
 
-test('workflowDefault leaves a named model, inherit and a resumed agent alone', async ($, on) => {
-  const files = { [`${DATA}/config.json`]: '{"workflowDefault":true}' }
-  const wf = { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }
-  await spawn($, on, { ...wf, model: 'opus' }, files)
+test('strict never refuses a workflow agent on opus, and leaves inherit and a resumed agent alone', async ($, on) => {
+  const files = cfg('strict')
+  await spawn($, on, { ...WF, model: 'opus' }, files)
   expect(last.model).toBe('opus')
   await $.agent.spawn({ tool_use_id: 'tu2', prompt: 'p', description: 'x', subagentType: 'workflow-subagent', parentModel: 'claude-opus-5-5', workflow: { runId: 'wf_1', agentIndex: 2 }, model: 'inherit' } as any)
   expect(last.model).toBe('inherit')
@@ -211,10 +220,24 @@ test('workflowDefault leaves a named model, inherit and a resumed agent alone', 
   expect(last.model).toBeUndefined()
 })
 
-test('CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL turns workflowDefault off', async ($, on) => {
-  const files = { [`${DATA}/config.json`]: '{"workflowDefault":true}' }
-  await spawn($, on, { subagentType: 'workflow-subagent', offers: [], workflow: { runId: 'wf_1', agentIndex: 1 } }, files, { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'inherit' })
+test('CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL wins over the mode', async ($, on) => {
+  await spawn($, on, WF, cfg('economy'), { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'haiku' })
   expect(last.model).toBeUndefined()
+})
+
+test('strict moves the built-in Plan to sonnet', async ($, on) => {
+  await spawn($, on, { subagentType: 'Plan' }, cfg('strict'))
+  expect(last.model).toBe('sonnet')
+})
+
+test('economy leaves the built-in Plan alone', async ($, on) => {
+  await spawn($, on, { subagentType: 'Plan' }, cfg('economy'))
+  expect(last.model).toBeUndefined()
+})
+
+test('CLAUDE_CODE_SUBAGENT_MODEL does not keep the mode off Explore', async ($, on) => {
+  await spawn($, on, { subagentType: 'Explore' }, cfg('economy'), { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' })
+  expect(last.model).toBe('haiku')
 })
 
 test('balanced denies an untagged general-purpose opus spawn with no prior offer', async ($, on) => {

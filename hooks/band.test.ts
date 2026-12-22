@@ -81,9 +81,9 @@ const CONFIG_FILE = 'C:/data/config.json'
 function dataFs($: any, on: any, files: Record<string, string>, interfere?: () => void) {
   const ver: Record<string, number> = {}
   let pending = interfere
-  const ctl = { partial: false, rejectWrite: false, rejectWith: '{"autoS' }
+  const ctl = { partial: false, rejectWrite: false, rejectWith: '{"autoS', logs: [] as string[] }
   on('clock.sleep', async () => ({ value: undefined }) as any)
-  on('ui.log', async () => ({ value: undefined }) as any)
+  on('ui.log', async (_$: any, e: any) => { ctl.logs.push(e.text); return { value: undefined } as any })
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_DATA: 'C:/data' } }) as any)
   on('fs.exists', async (_$: any, e: any) => ({ value: slashed(e.path) in files }) as any)
   on('fs.stat', async (_$: any, e: any) => ({ value: { kind: 'file', size: 0, mtimeMs: 0, isLink: false, version: ver[slashed(e.path)] ?? 1 } }) as any)
@@ -144,11 +144,11 @@ test('pressing strict writes config.json in plugin data and re-renders', async (
 })
 
 for (const bad of ['{not json', '[1,2]', '"x"']) {
-  test(`config.json ${bad} renders the defaults and a press leaves the file alone`, async ($, on) => {
+  test(`config.json ${bad} renders routing off and a press leaves the file alone`, async ($, on) => {
     const files: Record<string, string> = { [CONFIG_FILE]: bad }
     dataFs($, on, files)
     const ui = await mount($)
-    expect(await ui.find({ type: 'Button', text: 'on' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', text: 'off' })).toBeDefined()
     await ui.press({ key: 'balanced' })
     expect(files[CONFIG_FILE]).toBe(bad)
     await ui.unmount()
@@ -234,3 +234,21 @@ test('showStats false hides the limits, aboveSession off hides the above-session
   expect(text).not.toMatch(/above session|week|5h/)
   await ui.unmount()
 })
+
+for (const [name, config, shown] of [['quality', '{"mode":"quality"}', 1], ['balanced', '{"mode":"balanced"}', 0], ['no config', undefined, 0]] as const) {
+  test(`the 0.25 notice shows from the band once with ${name}: ${shown}`, async ($, on) => {
+    const files: Record<string, string> = config ? { [CONFIG_FILE]: config } : {}
+    const { logs } = dataFs($, on, files)
+    on('session.start', async (_$: any, e: any) => ({ cwd: e.cwd }) as any)
+    on('env.get', async () => ({ value: 'C:/cfg' }) as any)
+    const notices = () => logs.filter((t) => /now picks the model/.test(t)).length
+    for (let i = 0; i < 2; i++) {
+      await $.session.start({ cwd: 'C:/w', surface: null, isInteractive: true } as any)
+      if (!i) expect(notices()).toBe(0)
+      const ui = await mount($)
+      await ui.unmount()
+      expect(notices()).toBe(shown)
+    }
+    expect('C:/data/mode-models-notice' in files).toBe(true)
+  })
+}
