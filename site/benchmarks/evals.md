@@ -322,8 +322,8 @@ Results, Claude Code 2.1.354, 3 runs per arm, 2026-12-22 ([`effort-56.json`](/be
 | `reviewer-seeded-bugs` | Opus 5.6 | high (shipped) | $0.199 ($0.180-0.213) | 12/12 bugs |
 | `implementer-single-file` | Sonnet 5.6 | low | $0.106 ($0.086-0.123) | hidden tests 3/3 |
 | `implementer-single-file` | Sonnet 5.6 | medium (shipped) | $0.115 ($0.110-0.119) | hidden tests 3/3 |
-| `implementer-multi-file` | Sonnet 5.6 | low | $0.212 ($0.197-0.237) | hidden tests 3/3 |
-| `implementer-multi-file` | Sonnet 5.6 | medium (shipped) | $0.221 ($0.198-0.261) | hidden tests 3/3 |
+| `implementer-multi-file` | Sonnet 5.6 | low | $0.213 ($0.197-0.237) | hidden tests 3/3 |
+| `implementer-multi-file` | Sonnet 5.6 | medium (shipped) | $0.222 ($0.198-0.261) | hidden tests 3/3 |
 
 Every run passed at every level, and the differences (4-8%) are smaller than the spread between runs of one arm. So a lower pin saves almost nothing on tasks this size, and these cases are too easy to show what it would cost in quality. The pins stay as they are.
 

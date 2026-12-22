@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aboveSessionNotice } from './notice.mjs'
+import { aboveSessionNotice, modeModelsNotice } from './notice.mjs'
+import { parseConfig } from './config-core.mjs'
 
 const warn = { aboveSession: 'warn', exempt: [] }
 const args = { agent: 'model-routing:reviewer', ran: 'claude-opus-4-8', session: 'claude-sonnet-5-5', config: warn }
@@ -28,4 +29,17 @@ test('null when ran is not above the session', () => {
 test('null when either model is unknown or missing', () => {
   assert.equal(aboveSessionNotice({ ...args, session: null }), null)
   assert.equal(aboveSessionNotice({ ...args, ran: 'zephyr-1' }), null)
+})
+
+test('the 0.25 notice names what changed for the saved config', () => {
+  const text = (c) => modeModelsNotice(parseConfig(JSON.stringify(c)))
+  assert.equal(text({}), null)
+  assert.equal(text({ mode: 'balanced' }), null)
+  assert.match(text({ mode: 'quality' }), /in 'quality'.*session model/)
+  assert.match(text({ isOn: false, mode: 'economy' }), /with routing off/)
+  assert.match(text({ mode: 'economy' }), /workflow stages/)
+  assert.match(text({ autoSwitch: true }), /workflow stages/)
+  const auto = text({ mode: 'economy', manualMode: 'quality', autoSwitch: true })
+  assert.match(auto, /in 'quality'/)
+  assert.match(auto, /workflow stages/)
 })

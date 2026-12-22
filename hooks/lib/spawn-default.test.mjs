@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultModelFor as d, isUnpinned } from './spawn-default.mjs'
+import { MODES, defaultConfig } from './config-core.mjs'
 
 const opus = 'claude-opus-5-5'
-const base = { source: 'built-in', parentModel: opus, userPins: {}, env: {} }
+const mode = (m) => ({ ...defaultConfig(), mode: m })
+const base = { source: 'built-in', parentModel: opus, userPins: {}, env: {}, config: mode('economy') }
 const run = (o) => d({ ...base, ...o })
 
 test('bare general-purpose drops to sonnet only from above sonnet', () => {
@@ -38,7 +40,6 @@ test('built-ins with their own model and unknown agents are left alone', () => {
   assert.equal(run({ subagentType: 'web-fetch' }), null)
   assert.equal(run({ subagentType: 'statusline-setup' }), null)
   assert.equal(run({ subagentType: 'pre-push-reviewer', source: undefined }), null)
-  assert.equal(run({ subagentType: 'Plan' }), 'sonnet')
 })
 
 test('a workflow agent with no type is unpinned only inside a workflow', () => {
@@ -52,8 +53,40 @@ test('a workflow agent with no type is unpinned only inside a workflow', () => {
   assert.equal(run({ ...wf, subagentType: 'model-routing:scout', source: 'plugin' }), null)
 })
 
-test('the workflow variable turns the default off for workflow agents only', () => {
-  const env = { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'inherit' }
+test('each mode has its own model per kind of work', () => {
+  const wf = { workflow: { runId: 'wf_1', agentIndex: 1 } }
+  const stage = { ...wf, subagentType: 'workflow-subagent', source: undefined }
+  const rows = {
+    //          Plan      work      Explore   stage     Explore stage  Plan stage
+    quality:  [null,     null,     null,     null,     null,          null],
+    balanced: [null,     'sonnet', 'haiku',  null,     null,          null],
+    economy:  [null,     'sonnet', 'haiku',  'sonnet', 'haiku',       null],
+    strict:   ['sonnet', 'sonnet', 'haiku',  'sonnet', 'haiku',       'sonnet'],
+  }
+  assert.deepEqual(Object.keys(rows).sort(), [...MODES].sort())
+  const inputs = [{ subagentType: 'Plan' }, { subagentType: 'general-purpose' }, { subagentType: 'Explore' }, stage, { ...wf, subagentType: 'Explore' }, { ...wf, subagentType: 'Plan' }]
+  for (const [m, want] of Object.entries(rows)) {
+    assert.deepEqual(inputs.map((i) => run({ ...i, config: mode(m) })), want, m)
+    assert.deepEqual(inputs.map((i) => run({ ...i, config: { ...mode(m), isOn: false } })), want.map(() => null), `${m}, off`)
+    assert.deepEqual(inputs.map((i) => run({ ...i, config: mode(m), parentModel: 'claude-haiku-5-5' })), want.map(() => null), `${m}, haiku session`)
+  }
+})
+
+test('CLAUDE_CODE_SUBAGENT_MODEL keeps the mode off only the agents it moves', () => {
+  const env = { CLAUDE_CODE_SUBAGENT_MODEL: 'opus' }
+  const own = { source: 'user', env }
+  assert.equal(run({ subagentType: 'general-purpose', env }), null)
+  assert.equal(run({ subagentType: 'workflow-subagent', source: undefined, workflow: {}, env }), null)
+  assert.equal(run({ subagentType: 'Explore', env }), 'haiku')
+  assert.equal(run({ subagentType: 'Plan', env, config: mode('strict') }), 'sonnet')
+  assert.equal(run({ ...own, subagentType: 'ui', userPins: { ui: { inherit: true } } }), 'sonnet')
+  assert.equal(run({ ...own, subagentType: 'ui', userPins: { ui: {} } }), null)
+  assert.equal(run({ ...own, subagentType: 'Explore', userPins: { Explore: {} } }), null)
+  for (const v of ['inherit', '', ' ']) assert.equal(run({ subagentType: 'general-purpose', env: { CLAUDE_CODE_SUBAGENT_MODEL: v } }), 'sonnet', v)
+})
+
+test('the workflow variable keeps the mode off workflow agents only', () => {
+  const env = { CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL: 'haiku' }
   assert.equal(run({ subagentType: 'workflow-subagent', source: undefined, workflow: {}, env }), null)
   assert.equal(run({ subagentType: 'general-purpose', env }), 'sonnet')
 })
@@ -76,7 +109,8 @@ test('the resolved source decides, not the name', () => {
 
 test('unknown parent and forced env leave it alone', () => {
   assert.equal(run({ subagentType: 'general-purpose', parentModel: 'my-custom-model' }), null)
-  for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }, { CLAUDE_CODE_SUBAGENT_MODEL: 'inherit' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '0' }]) {
+  assert.equal(run({ subagentType: 'general-purpose', env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '0' } }), 'sonnet')
+  for (const env of [{ CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' }, { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: 'true' }]) {
     assert.equal(run({ subagentType: 'general-purpose', env }), null)
   }
 })

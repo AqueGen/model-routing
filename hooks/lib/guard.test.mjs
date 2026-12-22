@@ -98,15 +98,23 @@ test('bareDispatch deny judges a model-less dispatch on a higher session; warn a
   assert.equal(bare({ bareDispatch: 'deny' }, { session: 'claude-sonnet-5-5' }), null)
 })
 
-test('a bare dispatch is refused in every mode but quality, as in 0.20.1', () => {
+test('a bare dispatch is refused only with bareDispatch deny, in every mode', () => {
   const bare = (over) => tagDecision({ agent: 'general-purpose', text: 'x', unpinned: true, session: 'claude-opus-5-5', config: cfg(over) })
-  for (const mode of ['balanced', 'economy', 'strict']) assert.match(bare({ mode }), /bare general-purpose dispatch.*routing mode '.*' opus needs/)
-  assert.equal(bare({ mode: 'quality' }), null)
+  for (const mode of ['balanced', 'economy', 'strict']) {
+    assert.equal(bare({ mode }), null)
+    assert.match(bare({ mode, bareDispatch: 'deny' }), /bare general-purpose dispatch.*routing mode '.*' opus needs/)
+  }
   assert.equal(bare({ mode: 'quality', bareDispatch: 'warn' }), null)
   assert.match(bare({ mode: 'quality', bareDispatch: 'deny' }), /bare general-purpose dispatch/)
-  assert.equal(bare({ mode: 'economy', bareDispatch: 'off' }), null)
-  assert.equal(bare({ mode: 'economy', isOn: false }), null)
-  assert.equal(bare({ mode: 'economy', exempt: ['general-purpose'] }), null)
+  assert.equal(bare({ mode: 'economy', bareDispatch: 'deny', isOn: false }), null)
+  assert.equal(bare({ mode: 'economy', bareDispatch: 'deny', exempt: ['general-purpose'] }), null)
+})
+
+test('the opus refusal suggests dropping the model only when that call would pass', () => {
+  const text = (over) => tagDecision({ agent: 'general-purpose', model: 'opus', text: 'x', session: 'claude-opus-5-5', config: cfg({ mode: 'balanced', ...over }) })
+  assert.match(text({}), /Otherwise drop model or pass model=sonnet/)
+  assert.match(text({ bareDispatch: 'deny' }), /Otherwise pass model=sonnet/)
+  assert.match(text({}), /"mode" in config\.json/)
 })
 
 test('redirect chains are followed, cycles and self-redirects ignored, matching by bare or full name', () => {
@@ -115,4 +123,17 @@ test('redirect chains are followed, cycles and self-redirects ignored, matching 
   assert.equal(redirectTarget([['a', 'b'], ['b', 'c']], 'a'), 'c')
   assert.equal(redirectTarget([['a', 'b'], ['b', 'a']], 'a'), null)
   assert.equal(redirectTarget([['a', 'a']], 'a'), null)
+})
+
+test('the bare-dispatch refusal offers only the tags its mode accepts, and honours a qualified exempt', () => {
+  const bare = (config, agent = 'general-purpose') => tagDecision({ agent, model: '', text: '', session: 'claude-opus-5-6', config: { ...defaultConfig(), bareDispatch: 'deny', ...config } })
+  assert.match(bare({ mode: 'strict' }), /\[opus: security\|money\|migration\]/)
+  assert.match(bare({ mode: 'balanced' }), /\[opus: asked\|retry\|/)
+  assert.equal(bare({ exempt: ['other:Explore'] }, 'other:Explore'), null)
+  assert.match(bare({ exempt: ['other:Explore'] }, 'different:Explore'), /bare Explore dispatch/)
+})
+
+test('an untagged opus implementer may drop the model even with bareDispatch deny', () => {
+  const config = { ...defaultConfig(), bareDispatch: 'deny' }
+  assert.match(tagDecision({ agent: 'implementer', model: 'opus', text: '', config }), /Otherwise drop model or pass model=sonnet/)
 })

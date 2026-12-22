@@ -1,11 +1,12 @@
 import { bareDispatchAdvice, bareDispatchText } from './bare-dispatch.mjs'
+import { isExempt } from './config-core.mjs'
 import { tierOf } from './tiers.mjs'
 
 const bare = (s) => s.slice(s.lastIndexOf(':') + 1)
 const OPUS_REASON = /\[opus:[^\]]*\b(asked|retry|security|money|migrations?|concurrency)\b[^\]]*\]/i
 const STRICT_REASON = /\[opus:[^\]]*\b(security|money|migrations?)\b[^\]]*\]/i
 const FINAL_REVIEW = /\[final\]/i
-const OFF = 'Change the routing mode or turn routing off with the buttons above the prompt.'
+const OFF = 'The user can change the routing mode or turn routing off with the buttons above the prompt, or set "mode" in config.json in the plugin data directory.'
 
 const matchesAgent = (key, agent) => (key.includes(':') ? key === agent : key === bare(agent))
 const isPlugin = (agent, name) => bare(agent) === name
@@ -29,16 +30,16 @@ export function tagDecision({ agent, model = '', text, config, session = null, e
   const mode = config.mode
   const m = model.toLowerCase()
 
-  if (['general-purpose', 'Explore'].includes(bare(agent)) && !m && config.bareDispatch !== 'off' && (mode !== 'quality' || config.bareDispatch === 'deny')) {
+  if (['general-purpose', 'Explore'].includes(bare(agent)) && !m && config.bareDispatch === 'deny' && !isExempt(config, agent)) {
     const advice = bareDispatchAdvice({
       input: { subagent_type: bare(agent) },
       session,
       env,
       envForce,
-      config: mode === 'quality' ? config : { ...config, bareDispatch: 'deny' },
+      config,
     })
     if (advice) {
-      const hint = mode === 'quality' ? '' : ` In routing mode '${mode}' opus needs an [opus: retry|security|money|migration|concurrency] tag in the description.`
+      const hint = mode === 'quality' ? '' : ` In routing mode '${mode}' opus needs an [opus: ${mode === 'strict' ? 'security|money|migration' : 'asked|retry|security|money|migration|concurrency'}] tag in the description.`
       return bareDispatchText(advice) + hint
     }
   }
@@ -59,7 +60,8 @@ export function tagDecision({ agent, model = '', text, config, session = null, e
       return `model-routing: ${agent} with model=${m} in routing mode 'strict': opus only with [opus: security], [opus: money] or [opus: migration] in the description. For a retry or concurrency work retry on sonnet with a fixed brief.${handTo} ${OFF}`
     }
     if (!OPUS_REASON.test(text)) {
-      return `model-routing: ${agent} with model=${m} in routing mode '${mode}' needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise drop model or pass model=sonnet.${handTo} ${OFF}`
+      const instead = config.bareDispatch === 'deny' && bare(agent) !== 'implementer' ? 'pass model=sonnet' : 'drop model or pass model=sonnet'
+      return `model-routing: ${agent} with model=${m} in routing mode '${mode}' needs a stated reason: add [opus: asked], [opus: retry], [opus: security], [opus: money], [opus: migration] or [opus: concurrency] to the description. Otherwise ${instead}.${handTo} ${OFF}`
     }
   }
   const reviewerReason = mode === 'strict' ? STRICT_REASON : OPUS_REASON
