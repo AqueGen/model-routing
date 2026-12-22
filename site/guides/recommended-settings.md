@@ -56,7 +56,12 @@ These are Claude Code's own settings, no plugin involved.
 /model opusplan
 ```
 
-**`/advisor`** (deprecated: Anthropic turns it off on January 5, 2027 for subscriptions and Console accounts and on January 20, 2027 for the Anthropic-operated cloud platforms and Enterprise organizations billed through AWS Marketplace, unless `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` is set, and [recommends one strong model instead](https://code.claude.com/docs/en/advisor)) gives you a stronger model at decision points without running it throughout. The harness has a built-in advisor tool - `/advisor opus`, the `advisorModel` setting, or the `--advisor` flag; subagents inherit the advisor. It runs server-side, sees the whole conversation, and Claude decides when to consult it, which makes it the productized form of the advisor pattern this plugin describes. Traps worth knowing: the accepted advisors are listed per model rather than per tier (an Opus 5 or later session takes Fable or Opus 5+, a Sonnet 5.6 session takes Fable, Opus 5 or later, or Sonnet 5.6, and rejects the Opus 4.7/4.8 and Sonnet 5 advisors a Sonnet 5 session accepts), and Fable as advisor needs Fable access plus, on plans that bill Fable to usage credits, the one-time consent from `/model fable` - before that a saved `"fable"` attaches no advisor and raises no error. Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch; they land in `/usage`. The advisor is not available on Amazon Bedrock, Google Cloud's Agent Platform or Microsoft Foundry, and it needs a feature flag fetched from Anthropic unless you are on Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed): a session with a variable that turns fetching off, such as `DISABLE_TELEMETRY`, does not have the flag.
+**`/advisor`** is on its way out, so do not build a setup on it. Anthropic [deprecated it](https://code.claude.com/docs/en/advisor) and recommends one strong session model instead (`/model`).
+
+- It turns off on January 5, 2027 for Claude subscriptions and Console accounts.
+- It turns off on January 20, 2027 for Claude Platform on AWS, Claude Models on Google Cloud (Anthropic managed) and Enterprise organizations billed through AWS Marketplace.
+- To keep it after that, set `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` and restart Claude Code (v2.1.353 or later).
+- Advisor calls never show up in `/model-routing:stats`, because a server tool is not an Agent dispatch. They land in `/usage`.
 
 **A mid-session `/model` switch** changes what bare dispatches inherit, because a subagent's model is resolved when Claude starts it. Pinned agents keep their pin; the automatic default compares against whatever the session model is at that moment.
 
