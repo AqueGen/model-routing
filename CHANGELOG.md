@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.25.0](https://github.com/AqueGen/model-routing/compare/v0.24.3...v0.25.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default routing mode is now `balanced`, which refuses an untagged opus or fable `general-purpose`, `Explore` or `implementer`; in `quality` or with routing off, a dispatch that names no model runs on the session model; in `economy` and `strict`, workflow stages that name no model run on sonnet; the built-in `Plan` stays on the session model except in `strict`; `bareDispatch: "warn"` no longer refuses, use `"deny"`. What to change for each setup: https://aquegen.github.io/model-routing/guides/configuration#upgrading-to-0-25
+
+### Features
+
+* let the routing mode pick the model for dispatches that name none ([#108](https://github.com/AqueGen/model-routing/issues/108)) ([a9893f3](https://github.com/AqueGen/model-routing/commit/a9893f37cbbd468a2378dc6a934214ebadfdea76))
+
 ## [0.24.3](https://github.com/AqueGen/model-routing/compare/v0.24.2...v0.24.3) (2026-12-22)
 
 
