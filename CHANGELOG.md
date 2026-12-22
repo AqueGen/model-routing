@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.3](https://github.com/AqueGen/model-routing/compare/v0.24.2...v0.24.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep unpriced steps visible and price ids strictly ([#101](https://github.com/AqueGen/model-routing/issues/101)) ([c576fb1](https://github.com/AqueGen/model-routing/commit/c576fb18f1b4cf4a74ec2c2563eb66d43128dc94))
+
 ## [0.24.2](https://github.com/AqueGen/model-routing/compare/v0.24.1...v0.24.2) (2026-12-22)
 
 
