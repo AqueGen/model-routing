@@ -43,7 +43,7 @@ const resultsDir = join(EVALS_DIR, "results", stamp);
 mkdirSync(resultsDir, { recursive: true });
 
 const pluginRoot = args.pluginRoot ? resolve(args.pluginRoot) : PLUGIN_ROOT;
-const report = { model: args.modelGiven ? args.model : null, runs: args.runs, arms, pluginRoot, cases: [] };
+const report = { model: args.modelGiven ? args.model : null, effort: args.effort, runs: args.runs, arms, pluginRoot, cases: [] };
 
 for (const kase of cases) {
   const runs = args.runs ?? kase.frontmatter.runs ?? 3;
@@ -202,6 +202,12 @@ function sessionModelFor(agent) {
   return agent ? null : args.model;
 }
 
+function effortFor(agent) {
+  if (args.effort || !agent) return args.effort;
+  const text = readFileSync(join(pluginRoot, "agents", `${agent.split(":").pop()}.md`), "utf-8");
+  return text.match(/^effort:\s*(\S+)/m)?.[1] ?? null;
+}
+
 function toList(value) {
   if (value == null) return null;
   return Array.isArray(value) ? value : [value];
@@ -264,6 +270,9 @@ async function runTurn(prompt, arm, workspace, timeoutMs, isFollowup, appendSyst
     // agent must not be handed the default or it silently measures the wrong
     // tier. Pass one only when the caller asked for it by name.
     ...(sessionModelFor(agent) ? ["--model", sessionModelFor(agent)] : []),
+    // `--agent` applies the agent's model pin but not its effort pin (checked on
+    // Claude Code 2.1.354), so without this every arm runs at the model default.
+    ...(effortFor(agent) ? ["--effort", effortFor(agent)] : []),
   ];
   if (arm === "with") argv.push("--plugin-dir", pluginRoot);
 
@@ -463,13 +472,14 @@ function parseScalar(raw) {
 }
 
 function parseArgs(argv) {
-  const out = { runs: null, model: "sonnet", modelGiven: false, arm: "both", case: null, fixture: null, pluginRoot: null };
+  const out = { runs: null, model: "sonnet", modelGiven: false, arm: "both", case: null, fixture: null, pluginRoot: null, effort: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--runs") out.runs = Number(argv[++i]);
     else if (argv[i] === "--model") {
       out.model = argv[++i];
       out.modelGiven = true;
     }
+    else if (argv[i] === "--effort") out.effort = argv[++i];
     else if (argv[i] === "--arm") out.arm = argv[++i];
     else if (argv[i] === "--case") out.case = argv[++i];
     else if (argv[i] === "--fixture") out.fixture = argv[++i];

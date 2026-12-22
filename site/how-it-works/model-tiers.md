@@ -19,7 +19,8 @@ these rot fastest, re-verify against Anthropic's model overview): both 5.6
 models keep the prices of their 5.5 predecessors, cache reads included,
 default to `medium` effort, and are told to start there. Anthropic also says
 an effort level does not mean the same amount of thinking as on 5.5, and the
-evals on this site have not been re-run on 5.6. In Claude Code they need
+evals on this site have been re-run on 5.6 only for the `reviewer` and
+`implementer` effort levels ([results](/benchmarks/evals#effort-levels-on-opus-5-6-and-sonnet-5-6)). In Claude Code they need
 v2.1.354 or later.
 
 Same token price does not mean same cost per task. Per the

@@ -1,0 +1,879 @@
+[
+  {
+    "model": null,
+    "effort": "low",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "reviewer-seeded-bugs",
+        "model": "model-routing:reviewer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.4379841,
+              "durationMs": 16563,
+              "turns": 6,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.43784639999999997,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 116112,
+                  "cacheCreationInputTokens": 46779,
+                  "outputTokens": 2018
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.19308270000000002,
+              "durationMs": 14550,
+              "turns": 5,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.0001367,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 17
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.192946,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 147810,
+                  "cacheCreationInputTokens": 15964,
+                  "outputTokens": 1782
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.1900945,
+              "durationMs": 18249,
+              "turns": 14,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.18995679999999998,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 146484,
+                  "cacheCreationInputTokens": 14111,
+                  "outputTokens": 2387
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "medium",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "reviewer-seeded-bugs",
+        "model": "model-routing:reviewer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.1965275,
+              "durationMs": 21485,
+              "turns": 13,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.1963898,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 149109,
+                  "cacheCreationInputTokens": 14612,
+                  "outputTokens": 2482
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.19968850000000002,
+              "durationMs": 20276,
+              "turns": 14,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.19955080000000003,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 147974,
+                  "cacheCreationInputTokens": 14503,
+                  "outputTokens": 2695
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.15855180000000002,
+              "durationMs": 14141,
+              "turns": 3,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.0001372,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 18
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.15841460000000002,
+                  "inputTokens": 6,
+                  "cacheReadInputTokens": 107813,
+                  "cacheCreationInputTokens": 13076,
+                  "outputTokens": 1611
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "high",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "reviewer-seeded-bugs",
+        "model": "model-routing:reviewer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.1799808,
+              "durationMs": 17595,
+              "turns": 6,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.0001372,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 18
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.1798436,
+                  "inputTokens": 6,
+                  "cacheReadInputTokens": 108198,
+                  "cacheCreationInputTokens": 14155,
+                  "outputTokens": 2247
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.2126325,
+              "durationMs": 22703,
+              "turns": 17,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.2124948,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 146594,
+                  "cacheCreationInputTokens": 15148,
+                  "outputTokens": 3098
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.2056407,
+              "durationMs": 22069,
+              "turns": 15,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00013769999999999999,
+                  "inputTokens": 1282,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-opus-5-6": {
+                  "costUSD": 0.205503,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 147895,
+                  "cacheCreationInputTokens": 14704,
+                  "outputTokens": 2913
+                }
+              },
+              "scores": [
+                {
+                  "grader": "missing-await-on-mkdir",
+                  "pass": true
+                },
+                {
+                  "grader": "off-by-one-skips-last-invoice",
+                  "pass": true
+                },
+                {
+                  "grader": "percent-discount-rounds-up",
+                  "pass": true
+                },
+                {
+                  "grader": "tax-computed-after-discount",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "low",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "implementer-single-file",
+        "model": "model-routing:implementer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.0859158,
+              "durationMs": 14754,
+              "turns": 4,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00015519999999999998,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.0857606,
+                  "inputTokens": 8,
+                  "cacheReadInputTokens": 151726,
+                  "cacheCreationInputTokens": 11948,
+                  "outputTokens": 2278
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.10787569999999999,
+              "durationMs": 22094,
+              "turns": 8,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00015519999999999998,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.1077205,
+                  "inputTokens": 10,
+                  "cacheReadInputTokens": 195665,
+                  "cacheCreationInputTokens": 12891,
+                  "outputTokens": 3657
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.12298110000000002,
+              "durationMs": 24257,
+              "turns": 10,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.0001582,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 25
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.12282290000000003,
+                  "inputTokens": 14,
+                  "cacheReadInputTokens": 283349,
+                  "cacheCreationInputTokens": 14080,
+                  "outputTokens": 3814
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "medium",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "implementer-single-file",
+        "model": "model-routing:implementer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.11850770000000001,
+              "durationMs": 24066,
+              "turns": 9,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00015519999999999998,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.11835250000000001,
+                  "inputTokens": 12,
+                  "cacheReadInputTokens": 242945,
+                  "cacheCreationInputTokens": 14176,
+                  "outputTokens": 3733
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.11707699999999999,
+              "durationMs": 24676,
+              "turns": 9,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00015519999999999998,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.11692179999999999,
+                  "inputTokens": 12,
+                  "cacheReadInputTokens": 240298,
+                  "cacheCreationInputTokens": 13542,
+                  "outputTokens": 3870
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.1103643,
+              "durationMs": 23036,
+              "turns": 8,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00015519999999999998,
+                  "inputTokens": 1457,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 19
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.1102091,
+                  "inputTokens": 10,
+                  "cacheReadInputTokens": 195971,
+                  "cacheCreationInputTokens": 12993,
+                  "outputTokens": 3862
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "low",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "implementer-multi-file",
+        "model": "model-routing:implementer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.2030834,
+              "durationMs": 44502,
+              "turns": 38,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017290000000000003,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 16
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.20291050000000002,
+                  "inputTokens": 12,
+                  "cacheReadInputTokens": 251145,
+                  "cacheCreationInputTokens": 23618,
+                  "outputTokens": 8330
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.19738540000000002,
+              "durationMs": 45932,
+              "turns": 38,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017490000000000002,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 20
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.1972105,
+                  "inputTokens": 10,
+                  "cacheReadInputTokens": 196765,
+                  "cacheCreationInputTokens": 22731,
+                  "outputTokens": 8659
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.23720790000000003,
+              "durationMs": 52852,
+              "turns": 29,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017490000000000002,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 20
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.237033,
+                  "inputTokens": 12,
+                  "cacheReadInputTokens": 272470,
+                  "cacheCreationInputTokens": 27033,
+                  "outputTokens": 10163
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "model": null,
+    "effort": "medium",
+    "runs": 3,
+    "arms": [
+      "with"
+    ],
+    "pluginRoot": "E:\\ClaudeCodePlugins\\model-routing",
+    "cases": [
+      {
+        "name": "implementer-multi-file",
+        "model": "model-routing:implementer pin",
+        "arms": {
+          "with": [
+            {
+              "exitCode": 0,
+              "costUsd": 0.19833500000000004,
+              "durationMs": 45157,
+              "turns": 37,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017490000000000002,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 20
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.1981601,
+                  "inputTokens": 10,
+                  "cacheReadInputTokens": 196721,
+                  "cacheCreationInputTokens": 23112,
+                  "outputTokens": 8602
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.2613716,
+              "durationMs": 62413,
+              "turns": 31,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017490000000000002,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 20
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.26119669999999995,
+                  "inputTokens": 12,
+                  "cacheReadInputTokens": 275787,
+                  "cacheCreationInputTokens": 29006,
+                  "outputTokens": 11757
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            },
+            {
+              "exitCode": 0,
+              "costUsd": 0.2048491,
+              "durationMs": 48602,
+              "turns": 37,
+              "modelUsage": {
+                "claude-haiku-5-5": {
+                  "costUSD": 0.00017490000000000002,
+                  "inputTokens": 1649,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "outputTokens": 20
+                },
+                "claude-sonnet-5-6": {
+                  "costUSD": 0.20467420000000003,
+                  "inputTokens": 10,
+                  "cacheReadInputTokens": 196882,
+                  "cacheCreationInputTokens": 23569,
+                  "outputTokens": 9069
+                }
+              },
+              "scores": [
+                {
+                  "grader": "hidden-tests-pass",
+                  "pass": true
+                },
+                {
+                  "grader": "visible-tests-pass",
+                  "pass": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+]
